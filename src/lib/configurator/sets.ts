@@ -17,8 +17,8 @@ export const SETS: Record<string, SystemSet> = {
 
 export const HANDLE_COUNT_PRICES: Record<number, number> = {
   0: 0,
-  1: 1287,
-  2: 2574,
-  3: 3861,
-  4: 5148,
+  1: 1925,
+  2: 3850,
+  3: 5775,
+  4: 7700,
 };
