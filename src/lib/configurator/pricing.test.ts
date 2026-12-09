@@ -28,3 +28,23 @@ describe("handle dealer pricing", () => {
     }
   });
 });
+
+describe("type 3 active sash height", () => {
+  it("subtracts 65 mm from the opening height", () => {
+    const type = PARTITION_TYPES.find((item) => item.id === "type-3-active");
+    assert.ok(type);
+    const selections: Selections = {
+      openingHeight: 2700,
+      openingWidth: 2400,
+      glassId: "",
+      profileId: "",
+      modelId: "",
+      setIds: ["set1", "set1"],
+      openings: ["Левое", "Правое"],
+      handleCount: 0,
+      handlePositions: [[], []],
+    };
+    assert.equal(type.sashHeightOffset, -65);
+    assert.equal(calculate(type, selections).sashHeight, 2635);
+  });
+});

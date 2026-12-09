@@ -80,7 +80,7 @@ export const PARTITION_TYPES: PartitionType[] = [
     name: "Тип №3 — 2 активные створки",
     description: "Две активные створки",
     basePrice: 34192,
-    sashHeightOffset: -69,
+    sashHeightOffset: -65,
     sashWidthFormula: (w) => (w - 23) / 2 + 23,
     sashCount: 2,
     sashes: [
