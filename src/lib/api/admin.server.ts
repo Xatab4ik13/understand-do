@@ -1,0 +1,195 @@
+import { randomUUID } from "node:crypto";
+import { getRequestHeader, setResponseHeader, useSession } from "@tanstack/react-start/server";
+import { readState, updateState, type AdminState } from "./adminStore.server";
+import { canManageAccounts, hashPassword, verifyPassword } from "./adminSecurity.server";
+import { validatePricing, type PricingConfig } from "../configurator/pricingConfig";
+import { calculate, type Selections } from "../configurator/calculate";
+import { PARTITION_TYPES } from "../configurator/types";
+import { GLASSES } from "../configurator/glasses";
+import { PARTITION_MODELS } from "../configurator/models";
+
+function sessionConfig() {
+  const password = process.env["SESSION_SECRET"];
+  if (!password || password.length < 32)
+    throw new Error("Настройте SESSION_SECRET на сервере (не менее 32 символов)");
+  return {
+    password,
+    name: "brandalum-admin",
+    maxAge: 60 * 60 * 8,
+    cookie: {
+      httpOnly: true,
+      secure: process.env["NODE_ENV"] === "production",
+      sameSite: "lax" as const,
+      path: "/",
+    },
+  };
+}
+function privateResponse() {
+  setResponseHeader("Cache-Control", "private, no-store");
+}
+export function requireSameOrigin() {
+  const origin = getRequestHeader("origin");
+  const host = getRequestHeader("host");
+  if (!origin || !host || new URL(origin).host !== host)
+    throw new Error("Недопустимый источник запроса");
+}
+async function currentUser(state: AdminState) {
+  privateResponse();
+  if ((process.env["SESSION_SECRET"]?.length ?? 0) < 32) return null;
+  const session = await useSession<{ userId?: string }>(sessionConfig());
+  const user = state.users.find((u) => u.id === session.data.userId && u.enabled);
+  const role = user ? state.roles[user.id] : undefined;
+  return user && role ? { id: user.id, login: user.login, name: user.name, role } : null;
+}
+async function requireAdmin(state: AdminState, accounts = false) {
+  const user = await currentUser(state);
+  if (!user || (accounts && !canManageAccounts(user.role)))
+    throw new Error("Нет доступа. Войдите в административную панель.");
+  return user;
+}
+export async function adminView() {
+  const state = await readState();
+  const user = await currentUser(state);
+  const configured =
+    state.users.length > 0 ||
+    Boolean(process.env["ADMIN_LOGIN"] && (process.env["ADMIN_PASSWORD"]?.length ?? 0) >= 12);
+  if (!user)
+    return { user: null, configured, pricing: null, revision: 0, updatedAt: null, accounts: [] };
+  return {
+    user,
+    configured,
+    pricing: state.pricing,
+    revision: state.revision,
+    updatedAt: state.updatedAt,
+    accounts: canManageAccounts(user.role)
+      ? state.users.map((u) => ({
+          id: u.id,
+          login: u.login,
+          name: u.name,
+          enabled: u.enabled,
+          role: state.roles[u.id] ?? "editor",
+        }))
+      : [],
+  };
+}
+export async function loginAdmin(login: string, password: string) {
+  requireSameOrigin();
+  privateResponse();
+  sessionConfig();
+  const normalize = login.trim().toLowerCase();
+  let state = await readState();
+  if (!state.users.length) {
+    const initialLogin = process.env["ADMIN_LOGIN"]?.trim().toLowerCase();
+    const initialPassword = process.env["ADMIN_PASSWORD"];
+    if (!initialLogin || !initialPassword || initialPassword.length < 12)
+      return { ok: false, error: "Настройте первый вход на VPS" };
+    const hash = await hashPassword(initialPassword);
+    if (normalize !== initialLogin || !(await verifyPassword(password, hash)))
+      return { ok: false, error: "Неверный логин или пароль" };
+    await updateState((draft) => {
+      if (draft.users.length) return;
+      const id = randomUUID();
+      draft.users.push({
+        id,
+        login: initialLogin,
+        name: process.env["ADMIN_NAME"] || "Администратор",
+        passwordHash: hash,
+        enabled: true,
+      });
+      draft.roles[id] = "owner";
+    });
+    state = await readState();
+  }
+  const user = state.users.find((u) => u.login === normalize && u.enabled);
+  const hash = user?.passwordHash ?? (await hashPassword(randomUUID()));
+  if (!(await verifyPassword(password, hash)) || !user || !state.roles[user.id])
+    return { ok: false, error: "Неверный логин или пароль" };
+  const session = await useSession<{ userId?: string }>(sessionConfig());
+  await session.clear();
+  await session.update({ userId: user.id });
+  return { ok: true, error: null };
+}
+export async function logoutAdmin() {
+  requireSameOrigin();
+  privateResponse();
+  const session = await useSession(sessionConfig());
+  await session.clear();
+  return { ok: true };
+}
+export function checkAllCalculations(pricing: PricingConfig) {
+  for (const type of PARTITION_TYPES)
+    for (const glass of GLASSES)
+      for (const model of PARTITION_MODELS)
+        for (const height of [1500, 2700]) {
+          const s: Selections = {
+            openingHeight: height,
+            openingWidth: type.sashCount * (height === 1500 ? 800 : 1200),
+            glassId: glass.id,
+            modelId: model.id,
+            profileId: "",
+            setIds: type.sashes.map((sash) => sash.allowedSets[0]),
+            openings: type.sashes.map((sash) => sash.allowedOpenings[0]),
+            handleCount: type.maxHandleCount,
+            handlePositions: [],
+          };
+          const result = calculate(type, s, pricing);
+          if (result.errors.some((e) => e.includes("формулы")))
+            throw new Error(`Формула не рассчитывает ${type.name}, ${model.code}, ${glass.name}`);
+        }
+}
+export async function savePricing(pricing: PricingConfig, revision: number) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state);
+    const checked = validatePricing(pricing);
+    checkAllCalculations(checked);
+    if (revision !== state.revision)
+      throw new Error(
+        "Другой администратор уже изменил цены. Обновите страницу перед сохранением.",
+      );
+    state.pricing = checked;
+    state.revision++;
+    state.updatedAt = new Date().toISOString();
+    return { revision: state.revision, updatedAt: state.updatedAt };
+  });
+}
+export async function addAdmin(input: {
+  login: string;
+  name: string;
+  password: string;
+  role: "editor" | "owner";
+}) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state, true);
+    if (state.users.length >= 50) throw new Error("Достигнут лимит в 50 администраторов");
+    const login = input.login.trim().toLowerCase();
+    if (state.users.some((u) => u.login === login)) throw new Error("Этот логин уже используется");
+    const id = randomUUID();
+    state.users.push({
+      id,
+      login,
+      name: input.name.trim(),
+      passwordHash: await hashPassword(input.password),
+      enabled: true,
+    });
+    state.roles[id] = input.role;
+    return { ok: true };
+  });
+}
+export async function setAdminEnabled(id: string, enabled: boolean) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    const self = await requireAdmin(state, true);
+    if (id === self.id) throw new Error("Нельзя отключить свою учётную запись");
+    const user = state.users.find((u) => u.id === id);
+    if (!user) throw new Error("Администратор не найден");
+    user.enabled = enabled;
+    return { ok: true };
+  });
+}
+export async function publicPricing() {
+  setResponseHeader("Cache-Control", "no-store");
+  const state = await readState();
+  return { pricing: state.pricing, revision: state.revision };
+}

@@ -1,0 +1,52 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { pricingSchema } from "../configurator/pricingConfig";
+
+export const getAdminView = createServerFn({ method: "GET" }).handler(async () =>
+  (await import("./admin.server")).adminView(),
+);
+export const getPublicPricing = createServerFn({ method: "GET" }).handler(async () =>
+  (await import("./admin.server")).publicPricing(),
+);
+export const adminLogin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z
+      .object({ login: z.string().trim().min(1).max(100), password: z.string().min(1).max(200) })
+      .strict(),
+  )
+  .handler(
+    async ({ data }): Promise<{ ok: boolean; error: string | null }> =>
+      (await import("./admin.server")).loginAdmin(data.login, data.password),
+  );
+export const adminLogout = createServerFn({ method: "POST" }).handler(async () =>
+  (await import("./admin.server")).logoutAdmin(),
+);
+export const updatePricing = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({ pricing: pricingSchema, revision: z.number().int().nonnegative() }).strict(),
+  )
+  .handler(async ({ data }) =>
+    (await import("./admin.server")).savePricing(data.pricing, data.revision),
+  );
+export const createAdmin = createServerFn({ method: "POST" })
+  .inputValidator(
+    z
+      .object({
+        login: z
+          .string()
+          .trim()
+          .min(3)
+          .max(100)
+          .regex(/^[A-Za-z0-9@._-]+$/),
+        name: z.string().trim().min(1).max(100),
+        password: z.string().min(12).max(200),
+        role: z.enum(["owner", "editor"]),
+      })
+      .strict(),
+  )
+  .handler(async ({ data }) => (await import("./admin.server")).addAdmin(data));
+export const toggleAdmin = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ id: z.string().uuid(), enabled: z.boolean() }).strict())
+  .handler(async ({ data }) =>
+    (await import("./admin.server")).setAdminEnabled(data.id, data.enabled),
+  );

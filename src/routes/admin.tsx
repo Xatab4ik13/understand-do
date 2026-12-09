@@ -1,0 +1,172 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { useEffect, useState } from "react";
+import { adminLogin, adminLogout, getAdminView } from "@/lib/api/admin.functions";
+import { SiteHeader } from "@/components/SiteHeader";
+import { PricingEditor } from "@/components/admin/PricingEditor";
+import { AdminAccounts } from "@/components/admin/AdminAccounts";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+const adminQuery = () =>
+  queryOptions({
+    queryKey: ["admin-view"],
+    queryFn: () => getAdminView(),
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+export const Route = createFileRoute("/admin")({
+  loader: ({ context }) => context.queryClient.ensureQueryData(adminQuery()),
+  head: () => ({
+    meta: [
+      { title: "Управление ценами — Brand Alum" },
+      {
+        name: "description",
+        content: "Административная панель Brand Alum: прайс, формулы и доступ.",
+      },
+      { name: "robots", content: "noindex, nofollow" },
+      { property: "og:title", content: "Управление ценами — Brand Alum" },
+      { property: "og:description", content: "Административная панель Brand Alum." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
+  component: AdminPage,
+  pendingComponent: () => <p className="p-8">Загрузка панели…</p>,
+  errorComponent: () => (
+    <div className="p-8">
+      Не удалось открыть панель. Проверьте настройки сервера и обновите страницу.
+    </div>
+  ),
+  notFoundComponent: () => <p className="p-8">Страница не найдена</p>,
+});
+function AdminPage() {
+  const { data } = useSuspenseQuery(adminQuery());
+  const [login, setLogin] = useState("");
+  const [password, setPassword] = useState("");
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => setHydrated(true), []);
+  const qc = useQueryClient();
+  const signin = useMutation<
+    { ok: boolean; error: string | null },
+    Error,
+    { data: { login: string; password: string } }
+  >({
+    mutationFn: useServerFn(adminLogin),
+    onSuccess: async (result) => {
+      if (result.ok) {
+        setPassword("");
+        await qc.invalidateQueries({ queryKey: ["admin-view"] });
+      }
+    },
+  });
+  const signout = useMutation({
+    mutationFn: useServerFn(adminLogout),
+    onSuccess: async () => {
+      qc.removeQueries({ queryKey: ["admin-view"] });
+      await qc.invalidateQueries({ queryKey: ["admin-view"] });
+    },
+  });
+  return (
+    <div className="min-h-screen bg-background">
+      <SiteHeader />
+      <main className="mx-auto max-w-6xl px-5 py-10 md:px-8 md:py-14">
+        <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="mb-2 text-sm text-muted-foreground">Brand Alum</p>
+            <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">Управление ценами</h1>
+            {data.user && (
+              <p className="mt-3 text-sm text-muted-foreground">
+                {data.user.name} · {data.user.role === "owner" ? "Владелец" : "Редактор"}
+                {data.updatedAt
+                  ? ` · Обновлено ${new Date(data.updatedAt).toLocaleString("ru-RU", { timeZone: "Europe/Moscow" })} (МСК)`
+                  : ""}
+              </p>
+            )}
+          </div>
+          {data.user && (
+            <Button
+              variant="outline"
+              disabled={signout.isPending}
+              onClick={() => signout.mutate({})}
+            >
+              Выйти из панели
+            </Button>
+          )}
+        </div>
+        {!data.user ? (
+          <section className="max-w-md rounded-2xl border border-border bg-card p-6">
+            <h2 className="mb-5 text-xl font-semibold">Вход администратора</h2>
+            {!data.configured && (
+              <p className="mb-5 text-sm text-muted-foreground">
+                Первый вход ещё не настроен. На VPS укажите ADMIN_LOGIN, ADMIN_PASSWORD (от 12
+                символов) и SESSION_SECRET (от 32 символов).
+              </p>
+            )}
+            <form
+              className="space-y-5"
+              onSubmit={(e) => {
+                e.preventDefault();
+                signin.mutate({ data: { login, password } });
+              }}
+            >
+              <div>
+                <Label htmlFor="admin-login">Логин</Label>
+                <Input
+                  id="admin-login"
+                  className="mt-2"
+                  value={login}
+                  onChange={(e) => setLogin(e.target.value)}
+                  autoComplete="username"
+                  required
+                  maxLength={100}
+                />
+              </div>
+              <div>
+                <Label htmlFor="admin-password">Пароль</Label>
+                <Input
+                  id="admin-password"
+                  className="mt-2"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  required
+                  maxLength={200}
+                />
+              </div>
+              {(signin.error || (signin.data && !signin.data.ok)) && (
+                <p role="alert" className="text-sm text-destructive">
+                  {signin.error?.message || signin.data?.error}
+                </p>
+              )}
+              <Button
+                className="w-full"
+                disabled={!hydrated || signin.isPending || !data.configured}
+              >
+                {signin.isPending ? "Входим…" : "Войти в панель"}
+              </Button>
+            </form>
+          </section>
+        ) : (
+          data.pricing && (
+            <>
+              <PricingEditor initial={data.pricing} revision={data.revision} />
+              {data.user.role === "owner" && (
+                <AdminAccounts accounts={data.accounts} selfId={data.user.id} />
+              )}
+              {signout.error && (
+                <p role="alert" className="mt-4 text-destructive">
+                  {signout.error.message}
+                </p>
+              )}
+            </>
+          )
+        )}
+      </main>
+    </div>
+  );
+}

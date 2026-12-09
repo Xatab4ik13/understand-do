@@ -1,13 +1,6 @@
-import { GLASSES } from "./glasses";
-import { PARTITION_MODELS } from "./models";
-import { HANDLE_COUNT_PRICES, SETS } from "./sets";
-import {
-  NONSTANDARD_MARKUP,
-  NONSTANDARD_SASH,
-  RRC_MARKUP,
-  STANDARD_SASH,
-  type PartitionType,
-} from "./types";
+import { DEFAULT_PRICING, type PricingConfig } from "./pricingConfig";
+import { evaluateExpression } from "./expression";
+import { NONSTANDARD_SASH, STANDARD_SASH, type PartitionType } from "./types";
 
 export interface Selections {
   openingHeight: number; // мм
@@ -47,12 +40,10 @@ export interface CalculationResult {
 export function calculate(
   type: PartitionType,
   s: Selections,
+  pricing: PricingConfig = DEFAULT_PRICING,
 ): CalculationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
-
-  const glass = GLASSES.find((g) => g.id === s.glassId);
-  const model = PARTITION_MODELS.find((m) => m.id === s.modelId);
 
   if (s.openingHeight <= 0) errors.push("Введите высоту проёма");
   else if (s.openingHeight < 1000) errors.push("Минимальная высота проёма — 1000 мм");
@@ -67,20 +58,16 @@ export function calculate(
   // Ограничения размеров
   let isNonStandard = false;
   if (sashWidth > 0 && sashHeight > 0) {
-    const widthInStd =
-      sashWidth >= STANDARD_SASH.minWidth && sashWidth <= STANDARD_SASH.maxWidth;
+    const widthInStd = sashWidth >= STANDARD_SASH.minWidth && sashWidth <= STANDARD_SASH.maxWidth;
     const heightInStd =
       sashHeight >= STANDARD_SASH.minHeight && sashHeight <= STANDARD_SASH.maxHeight;
     if (!widthInStd || !heightInStd) {
       isNonStandard = true;
       warnings.push(
-        `Нестандартный размер створки (${formatMm(sashHeight)}×${formatMm(sashWidth)} мм). Наценка +30% только к стоимости стекла.`,
+        `Нестандартный размер створки (${formatMm(sashHeight)}×${formatMm(sashWidth)} мм). Наценка +${Math.round(pricing.nonStandardMarkup * 100)}% к стоимости стекла.`,
       );
     }
-    if (
-      sashWidth > NONSTANDARD_SASH.maxWidth ||
-      sashHeight > NONSTANDARD_SASH.maxHeight
-    ) {
+    if (sashWidth > NONSTANDARD_SASH.maxWidth || sashHeight > NONSTANDARD_SASH.maxHeight) {
       errors.push(
         `Размер створки превышает максимум ${NONSTANDARD_SASH.maxHeight}×${NONSTANDARD_SASH.maxWidth} мм`,
       );
@@ -95,20 +82,42 @@ export function calculate(
     );
   }
 
-  const glassPricePerSqm = glass?.pricePerSqm ?? 0;
+  const glassPricePerSqm = pricing.glassPrices[s.glassId] ?? 0;
   const glassCost = glassPricePerSqm * totalSqm;
-  // Наценка +30% применяется ТОЛЬКО к стоимости стекла (по ТЗ v2)
-  const nonStandardMarkup = isNonStandard ? glassCost * NONSTANDARD_MARKUP : 0;
+  // The nonstandard amount uses only the glass cost; formulas may reference it.
+  const nonStandardMarkup = isNonStandard ? glassCost * pricing.nonStandardMarkup : 0;
 
-  const basePartPrice = type.basePrice + glassCost;
-  const modelsPrice = (model?.price ?? 0) * type.sashCount;
-  const setsPrice = s.setIds.reduce((sum, id) => sum + (SETS[id]?.price ?? 0), 0);
-  const handlesPrice = HANDLE_COUNT_PRICES[s.handleCount] ?? 0;
+  const basePrice = pricing.typePrices[type.id] ?? type.basePrice;
+  const basePartPrice = basePrice + glassCost;
+  const modelsPrice = (pricing.modelPrices[s.modelId] ?? 0) * type.sashCount;
+  const setsPrice = s.setIds.reduce((sum, id) => sum + (pricing.setPrices[id] ?? 0), 0);
+  const handlesPrice = s.handleCount * pricing.handlePrice;
 
   // "Цена" — без наценки нестандарта; "Цена общая" — с наценкой
   const totalPrice = basePartPrice + modelsPrice + setsPrice + handlesPrice;
-  const totalWithMarkup = totalPrice + nonStandardMarkup;
-  const rrcPrice = totalWithMarkup * (1 + RRC_MARKUP);
+  let totalWithMarkup = 0;
+  let rrcPrice = 0;
+  try {
+    totalWithMarkup = evaluateExpression(pricing.dealerFormula, {
+      basePrice,
+      glassCost,
+      modelsPrice,
+      setsPrice,
+      handlesPrice,
+      nonStandardMarkup,
+      totalSqm,
+      sashCount: type.sashCount,
+    });
+    rrcPrice = evaluateExpression(pricing.retailFormula, {
+      dealerPrice: totalWithMarkup,
+      rrcMarkup: pricing.rrcMarkup,
+    });
+    if (totalWithMarkup < 0 || rrcPrice < 0) throw new Error("Цена не может быть отрицательной");
+  } catch {
+    totalWithMarkup = 0;
+    rrcPrice = 0;
+    errors.push("Ошибка формулы цены. Обратитесь к администратору.");
+  }
 
   const glassPrice = glassPricePerSqm;
 
@@ -141,9 +150,21 @@ export function formatRub(n: number): string {
   }).format(Math.round(n));
 }
 
-/** Формат цены с учётом режима: розница = дилерская × (1 + RRC_MARKUP). */
-export function formatPrice(dealerPrice: number, isDealer: boolean): string {
-  return formatRub(isDealer ? dealerPrice : dealerPrice * (1 + RRC_MARKUP));
+/** Format component prices using the saved retail expression. */
+export function formatPrice(
+  dealerPrice: number,
+  isDealer: boolean,
+  pricing: PricingConfig = DEFAULT_PRICING,
+): string {
+  try {
+    return formatRub(
+      isDealer
+        ? dealerPrice
+        : evaluateExpression(pricing.retailFormula, { dealerPrice, rrcMarkup: pricing.rrcMarkup }),
+    );
+  } catch {
+    return "—";
+  }
 }
 
 /** Форматирование размера в мм без округления (до 1 знака после запятой) */

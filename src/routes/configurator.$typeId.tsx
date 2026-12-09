@@ -1,11 +1,19 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSuspenseQuery } from "@tanstack/react-query";
+import { pricingQueryOptions } from "@/lib/configurator/pricingQuery";
 import { getPartitionType, type PartitionType } from "@/lib/configurator/types";
 import { GLASSES } from "@/lib/configurator/glasses";
 import { PROFILES } from "@/lib/configurator/profiles";
 import { PARTITION_MODELS } from "@/lib/configurator/models";
-import { HANDLE_COUNT_PRICES, SETS } from "@/lib/configurator/sets";
-import { calculate, formatMm, formatPrice, formatRub, type Selections } from "@/lib/configurator/calculate";
+import { SETS } from "@/lib/configurator/sets";
+import {
+  calculate,
+  formatMm,
+  formatPrice,
+  formatRub,
+  type Selections,
+} from "@/lib/configurator/calculate";
 import { useDealerMode, useInvalidateDealerMode } from "@/hooks/useDealerMode";
 import { dealerLogout } from "@/lib/api/dealer.functions";
 import { Button } from "@/components/ui/button";
@@ -32,21 +40,24 @@ const logoUrl = logoAsset.url;
 
 export const Route = createFileRoute("/configurator/$typeId")({
   head: ({ params }) => ({
-      meta: [
-        { title: `Конфигуратор ${params.typeId} — Brand Alum` },
-        { name: "description", content: "Расчёт алюминиевой стеклянной перегородки Brand Alum." },
-        { property: "og:title", content: "Конфигуратор перегородки — Brand Alum" },
-        { property: "og:description", content: "Настройте алюминиевую стеклянную перегородку и рассчитайте стоимость." },
-        { property: "og:type", content: "website" },
-        { name: "twitter:card", content: "summary" },
-      ],
+    meta: [
+      { title: `Конфигуратор ${params.typeId} — Brand Alum` },
+      { name: "description", content: "Расчёт алюминиевой стеклянной перегородки Brand Alum." },
+      { property: "og:title", content: "Конфигуратор перегородки — Brand Alum" },
+      {
+        property: "og:description",
+        content: "Настройте алюминиевую стеклянную перегородку и рассчитайте стоимость.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
   }),
   component: ConfiguratorPage,
-  notFoundComponent: () => (
-    <div className="p-8 text-center">Тип перегородки не найден</div>
-  ),
-  loader: ({ params }) => {
+  notFoundComponent: () => <div className="p-8 text-center">Тип перегородки не найден</div>,
+  errorComponent: () => <p className="p-8">Не удалось загрузить цены. Обновите страницу.</p>,
+  loader: async ({ params, context }) => {
     if (!getPartitionType(params.typeId)) throw notFound();
+    await context.queryClient.ensureQueryData(pricingQueryOptions());
     return { typeId: params.typeId };
   },
 });
@@ -60,10 +71,7 @@ function maxOpeningHeight(type: PartitionType, glassId: string): number | undefi
 }
 
 /** Допустимые системы с учётом текущей ширины створки */
-function allowedSetsFor(
-  allowed: string[],
-  sashWidth: number,
-): string[] {
+function allowedSetsFor(allowed: string[], sashWidth: number): string[] {
   return allowed.filter((id) => {
     const set = SETS[id];
     if (!set) return false;
@@ -75,6 +83,10 @@ function allowedSetsFor(
 function ConfiguratorPage() {
   const { typeId } = Route.useLoaderData() as { typeId: string };
   const type = getPartitionType(typeId)!;
+  const {
+    data: { pricing },
+  } = useSuspenseQuery(pricingQueryOptions());
+  const priceLabel = (value: number) => formatPrice(value, isDealer, pricing);
   const isDealer = useDealerMode();
   const invalidateDealer = useInvalidateDealerMode();
 
@@ -91,7 +103,7 @@ function ConfiguratorPage() {
   }));
   const [contactOpen, setContactOpen] = useState(false);
 
-  const result = useMemo(() => calculate(type, s), [type, s]);
+  const result = useMemo(() => calculate(type, s, pricing), [type, s, pricing]);
   const sashWidth = result.sashWidth;
 
   // Авто-clamp высоты проёма при смене стекла
@@ -140,31 +152,21 @@ function ConfiguratorPage() {
         : [...current, pos].sort();
       return {
         ...prev,
-        handlePositions: prev.handlePositions.map((arr, i) =>
-          i === sashIdx ? next : arr,
-        ),
+        handlePositions: prev.handlePositions.map((arr, i) => (i === sashIdx ? next : arr)),
       };
     });
   };
 
-  const handleCountOptions = Array.from(
-    { length: type.maxHandleCount + 1 },
-    (_, i) => i,
-  );
+  const handleCountOptions = Array.from({ length: type.maxHandleCount + 1 }, (_, i) => i);
 
   const maxH = maxOpeningHeight(type, s.glassId);
 
-  const summaryLines = useMemo(
-    () => buildSummaryLines(type.name, s, result),
-    [type, s, result],
-  );
+  const summaryLines = useMemo(() => buildSummaryLines(type.name, s, result), [type, s, result]);
 
   const projectionWrapRef = useRef<HTMLDivElement | null>(null);
 
   const onDownloadPdf = async () => {
-    const svg = projectionWrapRef.current?.querySelector("svg") as
-      | SVGSVGElement
-      | null;
+    const svg = projectionWrapRef.current?.querySelector("svg") as SVGSVGElement | null;
     if (!svg) {
       toast.error("Не удалось получить проекцию");
       return;
@@ -188,11 +190,7 @@ function ConfiguratorPage() {
       <Toaster richColors />
       <header className="glass-bar sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl">
         <div className="mx-auto flex h-20 max-w-6xl items-center gap-4 px-5 md:h-24 md:px-8">
-          <img
-            src={logoUrl}
-            alt="Логотип Brand Alum"
-            className="h-[74%] w-auto"
-          />
+          <img src={logoUrl} alt="Логотип Brand Alum" className="h-[74%] w-auto" />
           <div className="min-w-0 flex-1">
             <Link
               to="/"
@@ -200,7 +198,9 @@ function ConfiguratorPage() {
             >
               <ArrowLeft className="h-4 w-4" /> К выбору типа
             </Link>
-            <h1 className="mt-1 truncate font-display text-lg font-semibold md:text-xl">{type.name}</h1>
+            <h1 className="mt-1 truncate font-display text-lg font-semibold md:text-xl">
+              {type.name}
+            </h1>
           </div>
           {isDealer && (
             <div className="flex items-center gap-2">
@@ -228,7 +228,6 @@ function ConfiguratorPage() {
         </div>
       </header>
 
-
       <main className="mx-auto grid max-w-6xl gap-6 px-5 py-8 md:px-8 md:py-12 lg:grid-cols-[1fr_360px]">
         <div className="space-y-5">
           <Card>
@@ -239,9 +238,7 @@ function ConfiguratorPage() {
               <Field
                 label="Высота проёма (мм)"
                 hint={
-                  maxH
-                    ? `Мин. 1000 мм. Макс. для выбранного стекла: ${maxH} мм`
-                    : "Мин. 1000 мм"
+                  maxH ? `Мин. 1000 мм. Макс. для выбранного стекла: ${maxH} мм` : "Мин. 1000 мм"
                 }
               >
                 <Input
@@ -261,29 +258,18 @@ function ConfiguratorPage() {
                   type="number"
                   min={500}
                   value={s.openingWidth || ""}
-                  onChange={(e) =>
-                    setS({ ...s, openingWidth: Number(e.target.value) || 0 })
-                  }
+                  onChange={(e) => setS({ ...s, openingWidth: Number(e.target.value) || 0 })}
                 />
               </Field>
-              <ReadOnly
-                label="Высота створки"
-                value={`${formatMm(result.sashHeight)} мм`}
-              />
-              <ReadOnly
-                label="Ширина створки"
-                value={`${formatMm(result.sashWidth)} мм`}
-              />
+              <ReadOnly label="Высота створки" value={`${formatMm(result.sashHeight)} мм`} />
+              <ReadOnly label="Ширина створки" value={`${formatMm(result.sashWidth)} мм`} />
               <ReadOnly
                 label={`Кв.м (×${type.sashCount} створ.)`}
                 value={`${result.totalSqm.toFixed(3)} м²`}
               />
 
               <Field label="Выбор стекла">
-                <Select
-                  value={s.glassId}
-                  onValueChange={(v) => setS({ ...s, glassId: v })}
-                >
+                <Select value={s.glassId} onValueChange={(v) => setS({ ...s, glassId: v })}>
                   <SelectTrigger>
                     <SelectValue>
                       {GLASSES.find((g) => g.id === s.glassId)?.name ?? "—"}
@@ -292,7 +278,7 @@ function ConfiguratorPage() {
                   <SelectContent>
                     {GLASSES.map((g) => (
                       <SelectItem key={g.id} value={g.id}>
-                        {g.name} — {formatPrice(g.pricePerSqm, isDealer)}/м²
+                        {g.name} — {priceLabel(pricing.glassPrices[g.id])}/м²
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -300,10 +286,7 @@ function ConfiguratorPage() {
               </Field>
 
               <Field label="Цвет профиля">
-                <Select
-                  value={s.profileId}
-                  onValueChange={(v) => setS({ ...s, profileId: v })}
-                >
+                <Select value={s.profileId} onValueChange={(v) => setS({ ...s, profileId: v })}>
                   <SelectTrigger>
                     <SelectValue>
                       {(() => {
@@ -353,11 +336,11 @@ function ConfiguratorPage() {
                           />
                         </div>
                         <div className="border-t px-2 py-1.5">
-                          <div className="text-xs font-medium leading-tight">
-                            {m.code}
-                          </div>
+                          <div className="text-xs font-medium leading-tight">{m.code}</div>
                           <div className="mt-0.5 text-[11px] text-muted-foreground">
-                            {m.price > 0 ? `+${formatPrice(m.price, isDealer)}` : "базовая"}
+                            {pricing.modelPrices[m.id] > 0
+                              ? `+${priceLabel(pricing.modelPrices[m.id])}`
+                              : "базовая"}
                           </div>
                         </div>
                       </button>
@@ -375,9 +358,7 @@ function ConfiguratorPage() {
                       handleCount: Number(v),
                       // при выборе «без ручек» сбрасываем отмеченные позиции
                       handlePositions:
-                        Number(v) === 0
-                          ? prev.handlePositions.map(() => [])
-                          : prev.handlePositions,
+                        Number(v) === 0 ? prev.handlePositions.map(() => []) : prev.handlePositions,
                     }))
                   }
                 >
@@ -386,12 +367,8 @@ function ConfiguratorPage() {
                       {s.handleCount === 0
                         ? "Без ручек"
                         : `${s.handleCount} ${
-                            s.handleCount === 1
-                              ? "ручка"
-                              : s.handleCount < 5
-                                ? "ручки"
-                                : "ручек"
-                          } — ${formatPrice(HANDLE_COUNT_PRICES[s.handleCount] ?? 0, isDealer)}`}
+                            s.handleCount === 1 ? "ручка" : s.handleCount < 5 ? "ручки" : "ручек"
+                          } — ${priceLabel(s.handleCount * pricing.handlePrice)}`}
                     </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
@@ -399,7 +376,7 @@ function ConfiguratorPage() {
                       <SelectItem key={n} value={String(n)}>
                         {n === 0
                           ? "Без ручек"
-                          : `${n} ${n === 1 ? "ручка" : n < 5 ? "ручки" : "ручек"} — ${formatPrice(HANDLE_COUNT_PRICES[n] ?? 0, isDealer)}`}
+                          : `${n} ${n === 1 ? "ручка" : n < 5 ? "ручки" : "ручек"} — ${priceLabel(n * pricing.handlePrice)}`}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -415,10 +392,12 @@ function ConfiguratorPage() {
             <CardContent>
               <div
                 ref={projectionWrapRef}
-                className={type.sashCount === 1 ? "mx-auto w-full max-w-[345px] [&_svg]:max-h-[345px]" : "mx-auto w-full"}
+                className={
+                  type.sashCount === 1
+                    ? "mx-auto w-full max-w-[345px] [&_svg]:max-h-[345px]"
+                    : "mx-auto w-full"
+                }
               >
-
-
                 <PartitionProjection
                   type={type}
                   openingHeight={s.openingHeight}
@@ -435,9 +414,7 @@ function ConfiguratorPage() {
 
               {TYPE_SCHEMES[type.id] && (
                 <div className="mt-5 rounded-xl bg-muted p-4">
-                  <div className="mb-3 text-xs font-medium text-muted-foreground">
-                    Схема типа
-                  </div>
+                  <div className="mb-3 text-xs font-medium text-muted-foreground">Схема типа</div>
                   <img
                     src={TYPE_SCHEMES[type.id]}
                     alt={`Схема ${type.name}`}
@@ -455,13 +432,9 @@ function ConfiguratorPage() {
             <CardContent className="space-y-4">
               {type.sashes.map((sash, idx) => {
                 const allowedSets = allowedSetsFor(sash.allowedSets, sashWidth);
-                const displaySets =
-                  allowedSets.length > 0 ? allowedSets : sash.allowedSets;
+                const displaySets = allowedSets.length > 0 ? allowedSets : sash.allowedSets;
                 return (
-                  <div
-                    key={idx}
-                    className="grid gap-4 rounded-xl bg-muted p-4 sm:grid-cols-2"
-                  >
+                  <div key={idx} className="grid gap-4 rounded-xl bg-muted p-4 sm:grid-cols-2">
                     <div className="sm:col-span-2 text-sm font-medium">
                       Створка {idx + 1}{" "}
                       {!sash.hasHandle && (
@@ -478,7 +451,9 @@ function ConfiguratorPage() {
                           <SelectValue>
                             {(() => {
                               const set = SETS[s.setIds[idx]];
-                              return set ? `${set.name} — ${formatPrice(set.price, isDealer)}` : "—";
+                              return set
+                                ? `${set.name} — ${priceLabel(pricing.setPrices[set.id])}`
+                                : "—";
                             })()}
                           </SelectValue>
                         </SelectTrigger>
@@ -487,7 +462,7 @@ function ConfiguratorPage() {
                             const set = SETS[setId];
                             return (
                               <SelectItem key={setId} value={setId}>
-                                {set.name} — {formatPrice(set.price, isDealer)}
+                                {set.name} — {priceLabel(pricing.setPrices[set.id])}
                               </SelectItem>
                             );
                           })}
@@ -515,9 +490,7 @@ function ConfiguratorPage() {
 
                     {sash.hasHandle && s.handleCount > 0 && (
                       <div className="sm:col-span-2">
-                        <Label className="text-xs text-muted-foreground">
-                          Расположение ручек
-                        </Label>
+                        <Label className="text-xs text-muted-foreground">Расположение ручек</Label>
                         <HandlePositionPicker
                           selected={s.handlePositions[idx] ?? []}
                           onToggle={(p) => togglePosition(idx, p)}
@@ -537,58 +510,43 @@ function ConfiguratorPage() {
               <CardTitle className="font-display text-xl text-background">Расчёт</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3 text-sm [&_.text-muted-foreground]:text-background/60 [&_.text-foreground]:text-background">
-              <Row label="Базовая цена" value={formatPrice(type.basePrice, isDealer)} />
+              <Row label="Базовая цена" value={priceLabel(pricing.typePrices[type.id])} />
               <Row
                 label={`Стекло × ${result.totalSqm.toFixed(2)} м²`}
-                value={formatPrice(result.glassPrice * result.totalSqm, isDealer)}
+                value={priceLabel(result.glassPrice * result.totalSqm)}
               />
-              <Row
-                label={`Модель × ${type.sashCount}`}
-                value={formatPrice(result.modelsPrice, isDealer)}
-              />
-              <Row label="Системы" value={formatPrice(result.setsPrice, isDealer)} />
-              <Row label="Ручки" value={formatPrice(result.handlesPrice, isDealer)} />
-               <div className="my-3 border-t border-background/20" />
+              <Row label={`Модель × ${type.sashCount}`} value={priceLabel(result.modelsPrice)} />
+              <Row label="Системы" value={priceLabel(result.setsPrice)} />
+              <Row label="Ручки" value={priceLabel(result.handlesPrice)} />
+              <div className="my-3 border-t border-background/20" />
               {isDealer ? (
                 <>
                   <Row label="Цена" value={formatRub(result.totalPrice)} bold />
                   {result.isNonStandard && (
                     <Row
-                      label="Наценка нестандарт +30%"
+                      label={`Наценка нестандарт +${Math.round(pricing.nonStandardMarkup * 100)}%`}
                       value={formatRub(result.nonStandardMarkup)}
                     />
                   )}
-                  <Row
-                    label="Цена общая"
-                    value={formatRub(result.totalWithMarkup)}
-                    bold
-                  />
-                   <div className="my-3 border-t border-background/20" />
-                  <Row
-                    label="Цена РРЦ (+70%)"
-                    value={formatRub(result.rrcPrice)}
-                    accent
-                  />
+                  <Row label="Цена общая" value={formatRub(result.totalWithMarkup)} bold />
+                  <div className="my-3 border-t border-background/20" />
+                  <Row label="Цена РРЦ" value={formatRub(result.rrcPrice)} accent />
                 </>
               ) : (
                 <>
                   {result.isNonStandard && (
-                    <Row
-                      label="Наценка нестандарт"
-                      value={formatPrice(result.nonStandardMarkup, isDealer)}
-                    />
+                    <Row label="Наценка нестандарт" value={priceLabel(result.nonStandardMarkup)} />
                   )}
                   <Row label="Цена" value={formatRub(result.rrcPrice)} accent />
                 </>
               )}
-
 
               {result.warnings.length > 0 && (
                 <div className="mt-3 space-y-1">
                   {result.warnings.map((w, i) => (
                     <div
                       key={i}
-                       className="flex items-start gap-2 rounded-lg bg-background/10 p-2.5 text-xs text-background"
+                      className="flex items-start gap-2 rounded-lg bg-background/10 p-2.5 text-xs text-background"
                     >
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>{w}</span>
@@ -601,7 +559,7 @@ function ConfiguratorPage() {
                   {result.errors.map((e, i) => (
                     <div
                       key={i}
-                       className="flex items-start gap-2 rounded-lg bg-destructive/20 p-2.5 text-xs text-background"
+                      className="flex items-start gap-2 rounded-lg bg-destructive/20 p-2.5 text-xs text-background"
                     >
                       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                       <span>{e}</span>
@@ -615,20 +573,12 @@ function ConfiguratorPage() {
           <Button onClick={onDownloadPdf} className="w-full">
             <Download className="mr-2 h-4 w-4" /> Скачать PDF
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => setContactOpen(true)}
-            className="w-full"
-          >
+          <Button variant="outline" onClick={() => setContactOpen(true)} className="w-full">
             <Mail className="mr-2 h-4 w-4" /> Оставить заявку
           </Button>
         </aside>
       </main>
-      <ContactRequestDialog
-        open={contactOpen}
-        onOpenChange={setContactOpen}
-      />
-
+      <ContactRequestDialog open={contactOpen} onOpenChange={setContactOpen} />
     </div>
   );
 }
@@ -746,8 +696,7 @@ function buildSummaryLines(
     `Створки:`,
     ...s.setIds.map((id, i) => {
       const positions = s.handlePositions[i] ?? [];
-      const posStr =
-        positions.length > 0 ? ` — ручки в позициях: ${positions.join(", ")}` : "";
+      const posStr = positions.length > 0 ? ` — ручки в позициях: ${positions.join(", ")}` : "";
       return `  ${i + 1}. ${SETS[id]?.name ?? id} — открывание: ${s.openings[i]}${posStr}`;
     }),
     ``,
