@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { pricingSchema } from "../configurator/pricingConfig";
+import { technicalContentSchema } from "../technicalContent";
 
 export const getAdminView = createServerFn({ method: "GET" }).handler(async () =>
   (await import("./admin.server")).adminView(),
@@ -86,3 +87,21 @@ export const editDealer = createServerFn({ method: "POST" })
 export const deleteDealer = createServerFn({ method: "POST" })
   .inputValidator(z.object({ id: z.string().uuid() }).strict())
   .handler(async ({ data }) => (await import("./admin.server")).removeDealer(data.id));
+export const getTechnicalContent = createServerFn({ method: "GET" }).handler(async () =>
+  (await import("./admin.server")).technicalContent(),
+);
+export const updateTechnicalContent = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({ content: technicalContentSchema, revision: z.number().int().nonnegative() }).strict(),
+  )
+  .handler(async ({ data }) =>
+    (await import("./admin.server")).saveTechnical(data.content, data.revision),
+  );
+export const uploadTechnicalImage = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => {
+    if (!(d instanceof FormData)) throw new Error("Ожидается файл");
+    const file = d.get("file");
+    if (!(file instanceof File)) throw new Error("Файл не выбран");
+    return file;
+  })
+  .handler(async ({ data }) => (await import("./admin.server")).uploadTechnicalImage(data));

@@ -8,3 +8,4 @@
 - Persist admin accounts and pricing in a private atomic JSON store outside the Git checkout on the single-process Node VPS; this keeps edits across deploys without an external service.
 - Keep administrator permissions separate from profile fields and recheck the stored active account on every privileged server call; dealer sessions never grant admin rights.
 - Evaluate pricing with the bounded arithmetic parser and a shared pricing config, never eval/Function; calculator, catalog labels and PDF totals must use that same config.- Dealer accounts live in the same private admin JSON store; dealer sessions store the dealer id and every dealer-mode check rereads that account, so closing access takes effect immediately.
+- Technical-info page content lives in the admin JSON store (defaults in src/lib/technicalContent.ts); uploaded images go to the data dir and are served by /media/technical/$name so they survive deploys.

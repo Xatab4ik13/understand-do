@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { DEFAULT_PRICING, pricingSchema } from "../configurator/pricingConfig";
+import { technicalContentSchema } from "../technicalContent";
 
 const stateSchema = z.object({
   users: z
@@ -30,11 +31,13 @@ const stateSchema = z.object({
     .default([]),
   roles: z.record(z.enum(["owner", "editor"])),
   pricing: pricingSchema,
+  technical: technicalContentSchema.optional(),
+  technicalRevision: z.number().int().nonnegative().default(0),
   revision: z.number().int().nonnegative(),
   updatedAt: z.string().nullable(),
 });
 export type AdminState = z.infer<typeof stateSchema>;
-function directory() {
+export function directory() {
   return (
     process.env["BRANDALUM_DATA_DIR"] ||
     (process.env["NODE_ENV"] === "production" ? "/var/lib/brandalum" : "/tmp/brandalum-admin-dev")
@@ -53,6 +56,7 @@ export async function readState(): Promise<AdminState> {
       roles: {},
       pricing: structuredClone(DEFAULT_PRICING),
       revision: 0,
+      technicalRevision: 0,
       updatedAt: null,
     };
   }

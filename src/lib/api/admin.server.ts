@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { DEFAULT_TECHNICAL, type TechnicalContent } from "../technicalContent";
 import { getRequestHeader, setResponseHeader, useSession } from "@tanstack/react-start/server";
-import { readState, updateState, type AdminState } from "./adminStore.server";
+import { directory, readState, updateState, type AdminState } from "./adminStore.server";
 import { canManageAccounts, hashPassword, verifyPassword } from "./adminSecurity.server";
 import { validatePricing, type PricingConfig } from "../configurator/pricingConfig";
 import { calculate, type Selections } from "../configurator/calculate";
@@ -231,4 +234,45 @@ export async function removeDealer(id: string) {
     state.dealers = state.dealers.filter((d) => d.id !== id);
     return { ok: true };
   });
+}
+export async function technicalContent() {
+  setResponseHeader("Cache-Control", "no-store");
+  const state = await readState();
+  return { content: state.technical ?? DEFAULT_TECHNICAL, revision: state.technicalRevision };
+}
+export async function saveTechnical(content: TechnicalContent, revision: number) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state);
+    if (revision !== state.technicalRevision)
+      throw new Error("Раздел уже изменил другой администратор. Обновите страницу.");
+    const ids = new Set(content.sections.map((s) => s.id));
+    if (ids.size !== content.sections.length) throw new Error("Повторяется адрес раздела");
+    state.technical = content;
+    state.technicalRevision++;
+    return { revision: state.technicalRevision };
+  });
+}
+const IMAGE_TYPES: Record<string, { ext: string; check: (b: Buffer) => boolean }> = {
+  "image/jpeg": { ext: "jpg", check: (b) => b[0] === 0xff && b[1] === 0xd8 },
+  "image/png": { ext: "png", check: (b) => b.subarray(0, 4).toString("hex") === "89504e47" },
+  "image/webp": {
+    ext: "webp",
+    check: (b) => b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP",
+  },
+};
+export async function uploadTechnicalImage(file: File) {
+  requireSameOrigin();
+  const state = await readState();
+  await requireAdmin(state);
+  const kind = IMAGE_TYPES[file.type];
+  if (!kind) throw new Error("Загрузите JPG, PNG или WEBP");
+  if (file.size > 8 * 1024 * 1024) throw new Error("Файл больше 8 МБ");
+  const bytes = Buffer.from(await file.arrayBuffer());
+  if (!kind.check(bytes)) throw new Error("Файл не похож на изображение");
+  const name = `${randomUUID()}.${kind.ext}`;
+  const dir = join(directory(), "media", "technical");
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await writeFile(join(dir, name), bytes, { mode: 0o600 });
+  return { src: `/media/technical/${name}` };
 }
