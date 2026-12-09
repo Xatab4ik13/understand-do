@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { DEFAULT_PRICING, pricingSchema } from "../configurator/pricingConfig";
 import { technicalContentSchema } from "../technicalContent";
+import { profilesContentSchema } from "../profilesContent";
 
 const stateSchema = z.object({
   users: z
@@ -33,6 +34,8 @@ const stateSchema = z.object({
   pricing: pricingSchema,
   technical: technicalContentSchema.optional(),
   technicalRevision: z.number().int().nonnegative().default(0),
+  profilesContent: profilesContentSchema.optional(),
+  profilesRevision: z.number().int().nonnegative().default(0),
   revision: z.number().int().nonnegative(),
   updatedAt: z.string().nullable(),
 });
@@ -57,6 +60,7 @@ export async function readState(): Promise<AdminState> {
       pricing: structuredClone(DEFAULT_PRICING),
       revision: 0,
       technicalRevision: 0,
+      profilesRevision: 0,
       updatedAt: null,
     };
   }

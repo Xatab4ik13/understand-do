@@ -54,6 +54,7 @@ function ImagePicker({
       const size = await measure(file);
       const form = new FormData();
       form.append("file", file);
+      form.append("folder", "technical");
       const { src } = await upload({ data: form });
       onChange({ src, alt: image?.alt || label, ...size });
     } catch (e) {

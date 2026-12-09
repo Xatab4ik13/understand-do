@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { DEFAULT_PROFILES_CONTENT, type ProfilesContent } from "../profilesContent";
 import { DEFAULT_TECHNICAL, type TechnicalContent } from "../technicalContent";
 import { getRequestHeader, setResponseHeader, useSession } from "@tanstack/react-start/server";
 import { directory, readState, updateState, type AdminState } from "./adminStore.server";
@@ -261,7 +262,7 @@ const IMAGE_TYPES: Record<string, { ext: string; check: (b: Buffer) => boolean }
     check: (b) => b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP",
   },
 };
-export async function uploadTechnicalImage(file: File) {
+export async function uploadImage(file: File, folder: "technical" | "profiles") {
   requireSameOrigin();
   const state = await readState();
   await requireAdmin(state);
@@ -271,8 +272,26 @@ export async function uploadTechnicalImage(file: File) {
   const bytes = Buffer.from(await file.arrayBuffer());
   if (!kind.check(bytes)) throw new Error("Файл не похож на изображение");
   const name = `${randomUUID()}.${kind.ext}`;
-  const dir = join(directory(), "media", "technical");
+  const dir = join(directory(), "media", folder);
   await mkdir(dir, { recursive: true, mode: 0o700 });
   await writeFile(join(dir, name), bytes, { mode: 0o600 });
-  return { src: `/media/technical/${name}` };
+  return { src: `/media/${folder}/${name}` };
+}
+export async function profilesContent() {
+  setResponseHeader("Cache-Control", "no-store");
+  const state = await readState();
+  return { content: state.profilesContent ?? DEFAULT_PROFILES_CONTENT, revision: state.profilesRevision };
+}
+export async function saveProfiles(content: ProfilesContent, revision: number) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state);
+    if (revision !== state.profilesRevision)
+      throw new Error("Раздел уже изменил другой администратор. Обновите страницу.");
+    if (new Set(content.profiles.map((p) => p.slug)).size !== content.profiles.length)
+      throw new Error("Повторяется адрес профиля");
+    state.profilesContent = content;
+    state.profilesRevision++;
+    return { revision: state.profilesRevision };
+  });
 }

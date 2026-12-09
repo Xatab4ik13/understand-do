@@ -2,11 +2,12 @@ import { createFileRoute, notFound } from "@tanstack/react-router";
 import { useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Lightbox, type LightboxImage } from "@/components/Lightbox";
-import { PROFILES, profileImage, colorName } from "@/lib/profiles";
+import { profilesQuery } from "@/lib/profilesQuery";
 
 export const Route = createFileRoute("/profiles/$slug")({
-  loader: ({ params }) => {
-    const profile = PROFILES.find((p) => p.slug === params.slug);
+  loader: async ({ params, context }) => {
+    const data = await context.queryClient.ensureQueryData(profilesQuery());
+    const profile = data.content.profiles.find((p) => p.slug === params.slug);
     if (!profile) throw notFound();
     return { profile };
   },
@@ -29,6 +30,7 @@ export const Route = createFileRoute("/profiles/$slug")({
       <p className="p-8 text-center">Профиль не найден</p>
     </div>
   ),
+  errorComponent: () => <p className="p-8">Не удалось загрузить профиль. Обновите страницу.</p>,
   component: ProfilePage,
 });
 
@@ -44,17 +46,17 @@ function ProfilePage() {
           {profile.name}
         </h1>
         <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 md:mt-14 lg:grid-cols-4">
-          {profile.colors.map((c) => (
-            <figure key={c} className="group overflow-hidden rounded-2xl bg-card transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_18px_45px_color-mix(in_oklab,var(--foreground)_10%,transparent)]">
+          {profile.images.map((img) => (
+            <figure key={img.src} className="group overflow-hidden rounded-2xl bg-card transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_18px_45px_color-mix(in_oklab,var(--foreground)_10%,transparent)]">
               <button
                 type="button"
-                aria-label={`Открыть фото — ${profile.name}, ${colorName(c)}`}
-                onClick={() => setLightbox({ src: profileImage(profile.slug, c), alt: `${profile.name} — ${colorName(c)}` })}
+                aria-label={`Открыть фото — ${profile.name}, ${img.label}`}
+                onClick={() => setLightbox({ src: img.src, alt: `${profile.name} — ${img.label}` })}
                 className="block aspect-square w-full cursor-zoom-in overflow-hidden bg-muted"
               >
-                <img src={profileImage(profile.slug, c)} alt={`${profile.name} — ${colorName(c)}`} loading="lazy" className="h-full w-full object-contain p-5 transition-transform duration-500 group-hover:scale-[1.035]" />
+                <img src={img.src} alt={`${profile.name} — ${img.label}`} loading="lazy" className="h-full w-full object-contain p-5 transition-transform duration-500 group-hover:scale-[1.035]" />
               </button>
-              <figcaption className="p-5 text-sm font-medium text-foreground">{colorName(c)}</figcaption>
+              <figcaption className="p-5 text-sm font-medium text-foreground">{img.label}</figcaption>
             </figure>
           ))}
         </div>
@@ -66,7 +68,7 @@ function ProfilePage() {
               <button
                 type="button"
                 aria-label={`Открыть схему — ${profile.name}`}
-                onClick={() => setLightbox({ src: profile.scheme!, alt: `Схема — ${profile.name}` })}
+                onClick={() => setLightbox({ src: profile.scheme, alt: `Схема — ${profile.name}` })}
                 className="cursor-zoom-in"
               >
                 <img src={profile.scheme} alt={`Схема — ${profile.name}`} className="max-h-[440px] w-auto object-contain" />

@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { pricingSchema } from "../configurator/pricingConfig";
 import { technicalContentSchema } from "../technicalContent";
+import { profilesContentSchema } from "../profilesContent";
 
 export const getAdminView = createServerFn({ method: "GET" }).handler(async () =>
   (await import("./admin.server")).adminView(),
@@ -102,6 +103,17 @@ export const uploadTechnicalImage = createServerFn({ method: "POST" })
     if (!(d instanceof FormData)) throw new Error("Ожидается файл");
     const file = d.get("file");
     if (!(file instanceof File)) throw new Error("Файл не выбран");
-    return file;
+    const folder = d.get("folder") === "profiles" ? ("profiles" as const) : ("technical" as const);
+    return { file, folder };
   })
-  .handler(async ({ data }) => (await import("./admin.server")).uploadTechnicalImage(data));
+  .handler(async ({ data }) => (await import("./admin.server")).uploadImage(data.file, data.folder));
+export const getProfilesContent = createServerFn({ method: "GET" }).handler(async () =>
+  (await import("./admin.server")).profilesContent(),
+);
+export const updateProfilesContent = createServerFn({ method: "POST" })
+  .inputValidator(
+    z.object({ content: profilesContentSchema, revision: z.number().int().nonnegative() }).strict(),
+  )
+  .handler(async ({ data }) =>
+    (await import("./admin.server")).saveProfiles(data.content, data.revision),
+  );

@@ -19,6 +19,7 @@ import { Route as ConfiguratorTypeIdRouteImport } from './routes/configurator.$t
 import { Route as ProductsBrendorsRouteImport } from './routes/products.brendors'
 import { Route as ProfilesIndexRouteImport } from './routes/profiles.index'
 import { Route as ProfilesSlugRouteImport } from './routes/profiles.$slug'
+import { Route as MediaProfilesNameRouteImport } from './routes/media/profiles.$name'
 import { Route as MediaTechnicalNameRouteImport } from './routes/media/technical.$name'
 
 const IndexRoute = IndexRouteImport.update({
@@ -71,6 +72,11 @@ const ProfilesSlugRoute = ProfilesSlugRouteImport.update({
   path: '/profiles/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MediaProfilesNameRoute = MediaProfilesNameRouteImport.update({
+  id: '/media/profiles/$name',
+  path: '/media/profiles/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MediaTechnicalNameRoute = MediaTechnicalNameRouteImport.update({
   id: '/media/technical/$name',
   path: '/media/technical/$name',
@@ -88,6 +94,7 @@ export interface FileRoutesByFullPath {
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
   '/profiles/': typeof ProfilesIndexRoute
+  '/media/profiles/$name': typeof MediaProfilesNameRoute
   '/media/technical/$name': typeof MediaTechnicalNameRoute
 }
 export interface FileRoutesByTo {
@@ -101,6 +108,7 @@ export interface FileRoutesByTo {
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
   '/profiles': typeof ProfilesIndexRoute
+  '/media/profiles/$name': typeof MediaProfilesNameRoute
   '/media/technical/$name': typeof MediaTechnicalNameRoute
 }
 export interface FileRoutesById {
@@ -115,6 +123,7 @@ export interface FileRoutesById {
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
   '/profiles/': typeof ProfilesIndexRoute
+  '/media/profiles/$name': typeof MediaProfilesNameRoute
   '/media/technical/$name': typeof MediaTechnicalNameRoute
 }
 export interface FileRouteTypes {
@@ -130,6 +139,7 @@ export interface FileRouteTypes {
     | '/products/brendors'
     | '/profiles/$slug'
     | '/profiles/'
+    | '/media/profiles/$name'
     | '/media/technical/$name'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -143,6 +153,7 @@ export interface FileRouteTypes {
     | '/products/brendors'
     | '/profiles/$slug'
     | '/profiles'
+    | '/media/profiles/$name'
     | '/media/technical/$name'
   id:
     | '__root__'
@@ -156,6 +167,7 @@ export interface FileRouteTypes {
     | '/products/brendors'
     | '/profiles/$slug'
     | '/profiles/'
+    | '/media/profiles/$name'
     | '/media/technical/$name'
   fileRoutesById: FileRoutesById
 }
@@ -170,6 +182,7 @@ export interface RootRouteChildren {
   ProductsBrendorsRoute: typeof ProductsBrendorsRoute
   ProfilesSlugRoute: typeof ProfilesSlugRoute
   ProfilesIndexRoute: typeof ProfilesIndexRoute
+  MediaProfilesNameRoute: typeof MediaProfilesNameRoute
   MediaTechnicalNameRoute: typeof MediaTechnicalNameRoute
 }
 
@@ -245,6 +258,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfilesSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/media/profiles/$name': {
+      id: '/media/profiles/$name'
+      path: '/media/profiles/$name'
+      fullPath: '/media/profiles/$name'
+      preLoaderRoute: typeof MediaProfilesNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/media/technical/$name': {
       id: '/media/technical/$name'
       path: '/media/technical/$name'
@@ -266,6 +286,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProductsBrendorsRoute: ProductsBrendorsRoute,
   ProfilesSlugRoute: ProfilesSlugRoute,
   ProfilesIndexRoute: ProfilesIndexRoute,
+  MediaProfilesNameRoute: MediaProfilesNameRoute,
   MediaTechnicalNameRoute: MediaTechnicalNameRoute,
 }
 export const routeTree = rootRouteImport
