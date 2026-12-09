@@ -54,7 +54,7 @@ export async function adminView() {
     state.users.length > 0 ||
     Boolean(process.env["ADMIN_LOGIN"] && (process.env["ADMIN_PASSWORD"]?.length ?? 0) >= 12);
   if (!user)
-    return { user: null, configured, pricing: null, revision: 0, updatedAt: null, accounts: [] };
+    return { user: null, configured, pricing: null, revision: 0, updatedAt: null, accounts: [], dealers: [] };
   return {
     user,
     configured,
@@ -69,6 +69,9 @@ export async function adminView() {
           enabled: u.enabled,
           role: state.roles[u.id] ?? "editor",
         }))
+      : [],
+    dealers: canManageAccounts(user.role)
+      ? state.dealers.map((d) => ({ id: d.id, login: d.login, name: d.name, enabled: d.enabled }))
       : [],
   };
 }
@@ -192,4 +195,40 @@ export async function publicPricing() {
   setResponseHeader("Cache-Control", "no-store");
   const state = await readState();
   return { pricing: state.pricing, revision: state.revision };
+}
+export async function addDealer(input: { login: string; name: string; password: string }) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state, true);
+    if (state.dealers.length >= 500) throw new Error("Достигнут лимит в 500 дилеров");
+    const login = input.login.trim().toLowerCase();
+    if (state.dealers.some((d) => d.login === login)) throw new Error("Этот логин уже используется");
+    state.dealers.push({
+      id: randomUUID(),
+      login,
+      name: input.name.trim(),
+      passwordHash: await hashPassword(input.password),
+      enabled: true,
+    });
+    return { ok: true };
+  });
+}
+export async function updateDealer(input: { id: string; enabled?: boolean; password?: string }) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state, true);
+    const dealer = state.dealers.find((d) => d.id === input.id);
+    if (!dealer) throw new Error("Дилер не найден");
+    if (input.enabled !== undefined) dealer.enabled = input.enabled;
+    if (input.password) dealer.passwordHash = await hashPassword(input.password);
+    return { ok: true };
+  });
+}
+export async function removeDealer(id: string) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state, true);
+    state.dealers = state.dealers.filter((d) => d.id !== id);
+    return { ok: true };
+  });
 }

@@ -16,6 +16,18 @@ const stateSchema = z.object({
       }),
     )
     .max(50),
+  dealers: z
+    .array(
+      z.object({
+        id: z.string(),
+        login: z.string(),
+        name: z.string(),
+        passwordHash: z.string(),
+        enabled: z.boolean(),
+      }),
+    )
+    .max(500)
+    .default([]),
   roles: z.record(z.enum(["owner", "editor"])),
   pricing: pricingSchema,
   revision: z.number().int().nonnegative(),
@@ -37,6 +49,7 @@ export async function readState(): Promise<AdminState> {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     return {
       users: [],
+      dealers: [],
       roles: {},
       pricing: structuredClone(DEFAULT_PRICING),
       revision: 0,

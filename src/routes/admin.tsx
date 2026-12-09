@@ -6,6 +6,7 @@ import { adminLogin, adminLogout, getAdminView } from "@/lib/api/admin.functions
 import { SiteHeader } from "@/components/SiteHeader";
 import { PricingEditor } from "@/components/admin/PricingEditor";
 import { AdminAccounts } from "@/components/admin/AdminAccounts";
+import { DealerAccounts } from "@/components/admin/DealerAccounts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -155,6 +156,7 @@ function AdminPage() {
           data.pricing && (
             <>
               <PricingEditor initial={data.pricing} revision={data.revision} />
+              {data.user.role === "owner" && <DealerAccounts dealers={data.dealers} />}
               {data.user.role === "owner" && (
                 <AdminAccounts accounts={data.accounts} selfId={data.user.id} />
               )}

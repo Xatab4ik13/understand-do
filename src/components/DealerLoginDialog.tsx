@@ -20,6 +20,7 @@ export function DealerLoginDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const [login, setLogin] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const invalidate = useInvalidateDealerMode();
@@ -29,14 +30,14 @@ export function DealerLoginDialog({
     if (!password) return;
     setLoading(true);
     try {
-      const res = await dealerLogin({ data: { password } });
+      const res = await dealerLogin({ data: { login, password } });
       if (res.ok) {
         toast.success("Дилерский режим включён");
         await invalidate();
         setPassword("");
         onOpenChange(false);
       } else {
-        toast.error("Неверный пароль");
+        toast.error("Неверный логин или пароль");
       }
     } catch (err) {
       console.error(err);
@@ -55,11 +56,22 @@ export function DealerLoginDialog({
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
+            <Label htmlFor="dealer-login">Логин</Label>
+            <Input
+              id="dealer-login"
+              autoFocus
+              autoComplete="username"
+              value={login}
+              onChange={(e) => setLogin(e.target.value)}
+              disabled={loading}
+            />
+          </div>
+          <div className="space-y-2">
             <Label htmlFor="dealer-password">Пароль</Label>
             <Input
               id="dealer-password"
               type="password"
-              autoFocus
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={loading}

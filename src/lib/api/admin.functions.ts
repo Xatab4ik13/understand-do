@@ -50,3 +50,39 @@ export const toggleAdmin = createServerFn({ method: "POST" })
   .handler(async ({ data }) =>
     (await import("./admin.server")).setAdminEnabled(data.id, data.enabled),
   );
+const dealerLoginSchema = z
+  .string()
+  .trim()
+  .min(3)
+  .max(100)
+  .regex(/^[A-Za-z0-9@._-]+$/);
+export const createDealer = createServerFn({ method: "POST" })
+  .inputValidator(
+    z
+      .object({
+        login: dealerLoginSchema,
+        name: z.string().trim().min(1).max(100),
+        password: z.string().min(8).max(200),
+      })
+      .strict(),
+  )
+  .handler(async ({ data }) => (await import("./admin.server")).addDealer(data));
+export const editDealer = createServerFn({ method: "POST" })
+  .inputValidator(
+    z
+      .object({
+        id: z.string().uuid(),
+        enabled: z.boolean().optional(),
+        password: z.string().min(8).max(200).optional(),
+      })
+      .strict(),
+  )
+  .handler(async ({ data }) => {
+    const input: { id: string; enabled?: boolean; password?: string } = { id: data.id };
+    if (data.enabled !== undefined) input.enabled = data.enabled;
+    if (data.password !== undefined) input.password = data.password;
+    return (await import("./admin.server")).updateDealer(input);
+  });
+export const deleteDealer = createServerFn({ method: "POST" })
+  .inputValidator(z.object({ id: z.string().uuid() }).strict())
+  .handler(async ({ data }) => (await import("./admin.server")).removeDealer(data.id));

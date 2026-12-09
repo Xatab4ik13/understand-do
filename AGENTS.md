@@ -7,4 +7,4 @@
 - Paginate PDF sections when they exceed the printable area; never omit overflow rows, so every quoted price survives export.
 - Persist admin accounts and pricing in a private atomic JSON store outside the Git checkout on the single-process Node VPS; this keeps edits across deploys without an external service.
 - Keep administrator permissions separate from profile fields and recheck the stored active account on every privileged server call; dealer sessions never grant admin rights.
-- Evaluate pricing with the bounded arithmetic parser and a shared pricing config, never eval/Function; calculator, catalog labels and PDF totals must use that same config.
+- Evaluate pricing with the bounded arithmetic parser and a shared pricing config, never eval/Function; calculator, catalog labels and PDF totals must use that same config.- Dealer accounts live in the same private admin JSON store; dealer sessions store the dealer id and every dealer-mode check rereads that account, so closing access takes effect immediately.
