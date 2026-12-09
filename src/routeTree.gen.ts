@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as ContactsRouteImport } from './routes/contacts'
 import { Route as GlassRouteImport } from './routes/glass'
+import { Route as TechnicalInfoRouteImport } from './routes/technical-info'
 import { Route as ConfiguratorTypeIdRouteImport } from './routes/configurator.$typeId'
 import { Route as ProductsBrendorsRouteImport } from './routes/products.brendors'
 import { Route as ProfilesIndexRouteImport } from './routes/profiles.index'
@@ -36,6 +37,11 @@ const ContactsRoute = ContactsRouteImport.update({
 const GlassRoute = GlassRouteImport.update({
   id: '/glass',
   path: '/glass',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TechnicalInfoRoute = TechnicalInfoRouteImport.update({
+  id: '/technical-info',
+  path: '/technical-info',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConfiguratorTypeIdRoute = ConfiguratorTypeIdRouteImport.update({
@@ -64,6 +70,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/contacts': typeof ContactsRoute
   '/glass': typeof GlassRoute
+  '/technical-info': typeof TechnicalInfoRoute
   '/configurator/$typeId': typeof ConfiguratorTypeIdRoute
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
@@ -74,6 +81,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/contacts': typeof ContactsRoute
   '/glass': typeof GlassRoute
+  '/technical-info': typeof TechnicalInfoRoute
   '/configurator/$typeId': typeof ConfiguratorTypeIdRoute
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
@@ -85,6 +93,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/contacts': typeof ContactsRoute
   '/glass': typeof GlassRoute
+  '/technical-info': typeof TechnicalInfoRoute
   '/configurator/$typeId': typeof ConfiguratorTypeIdRoute
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
@@ -97,6 +106,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/contacts'
     | '/glass'
+    | '/technical-info'
     | '/configurator/$typeId'
     | '/products/brendors'
     | '/profiles/$slug'
@@ -107,6 +117,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/contacts'
     | '/glass'
+    | '/technical-info'
     | '/configurator/$typeId'
     | '/products/brendors'
     | '/profiles/$slug'
@@ -117,6 +128,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/contacts'
     | '/glass'
+    | '/technical-info'
     | '/configurator/$typeId'
     | '/products/brendors'
     | '/profiles/$slug'
@@ -128,6 +140,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   ContactsRoute: typeof ContactsRoute
   GlassRoute: typeof GlassRoute
+  TechnicalInfoRoute: typeof TechnicalInfoRoute
   ConfiguratorTypeIdRoute: typeof ConfiguratorTypeIdRoute
   ProductsBrendorsRoute: typeof ProductsBrendorsRoute
   ProfilesSlugRoute: typeof ProfilesSlugRoute
@@ -162,6 +175,13 @@ declare module '@tanstack/react-router' {
       path: '/glass'
       fullPath: '/glass'
       preLoaderRoute: typeof GlassRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/technical-info': {
+      id: '/technical-info'
+      path: '/technical-info'
+      fullPath: '/technical-info'
+      preLoaderRoute: typeof TechnicalInfoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/configurator/$typeId': {
@@ -200,6 +220,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   ContactsRoute: ContactsRoute,
   GlassRoute: GlassRoute,
+  TechnicalInfoRoute: TechnicalInfoRoute,
   ConfiguratorTypeIdRoute: ConfiguratorTypeIdRoute,
   ProductsBrendorsRoute: ProductsBrendorsRoute,
   ProfilesSlugRoute: ProfilesSlugRoute,

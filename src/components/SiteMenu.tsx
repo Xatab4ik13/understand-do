@@ -65,6 +65,9 @@ export function SiteMenu({ isDealer, onDealerLogin, onDealerRequest, onLogout }:
         <Link to="/glass" onClick={close} className={itemCls}>
           Виды стекла
         </Link>
+        <Link to="/technical-info" onClick={close} className={itemCls}>
+          Техническая информация
+        </Link>
         <Link to="/about" onClick={close} className={itemCls}>
           О компании
         </Link>
