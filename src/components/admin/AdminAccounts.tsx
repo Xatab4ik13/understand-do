@@ -33,7 +33,7 @@ export function AdminAccounts({ accounts, selfId }: { accounts: Account[]; selfI
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-view"] }),
   });
   return (
-    <section className="mt-10 rounded-2xl border border-border bg-card p-5 md:p-7">
+    <section className="rounded-2xl border border-border bg-card p-5 md:p-7">
       <h2 className="text-xl font-semibold">Администраторы</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         Редактор меняет цены и формулы. Владелец также управляет доступом.

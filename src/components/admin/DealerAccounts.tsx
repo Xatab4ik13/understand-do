@@ -37,7 +37,7 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
   const error = create.error || edit.error || remove.error;
 
   return (
-    <section className="mt-10 rounded-2xl border border-border bg-card p-5 md:p-7">
+    <section className="rounded-2xl border border-border bg-card p-5 md:p-7">
       <h2 className="text-xl font-semibold">Дилеры</h2>
       <p className="mt-2 text-sm text-muted-foreground">
         Дилер входит на сайте через «Для дилеров» по своему логину и паролю и видит дилерские цены.

@@ -106,53 +106,26 @@ export function PricingEditor({ initial, revision }: { initial: PricingConfig; r
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_350px]">
       <div className="min-w-0 space-y-6">
         <section className="rounded-2xl border border-border bg-card p-5 md:p-7">
-          <h2 className="mb-2 text-xl font-semibold">Формулы расчёта</h2>
+          <h2 className="mb-2 text-xl font-semibold">Наценки и ручки</h2>
           <p className="mb-5 text-sm leading-relaxed text-muted-foreground">
-            Сначала проверьте новую цену на примере справа. Изменения появятся на сайте только после
-            сохранения.
+            Меняйте только цифры. Новую цену можно проверить на примере справа — на сайте она
+            появится после кнопки «Сохранить и применить».
           </p>
+          <div className="mb-6 rounded-xl bg-muted p-4 text-sm leading-relaxed">
+            <p className="mb-2 font-medium">Как считается цена</p>
+            <p>
+              <span className="font-medium">Цена ОПТ</span> = базовая цена типа + стекло (цена за м² ×
+              площадь) + надбавка модели за каждую створку + комплекты + ручки + наценка за
+              нестандарт.
+            </p>
+            <p className="mt-2">
+              <span className="font-medium">Цена РРЦ</span> = Цена ОПТ + розничная наценка.
+            </p>
+          </div>
           <div className="space-y-5">
-            <div>
-              <Label htmlFor="dealer-formula">Дилерская цена</Label>
-              <textarea
-                id="dealer-formula"
-                className="mt-2 min-h-28 w-full rounded-lg border border-input bg-background p-3 font-mono text-sm"
-                value={draft.dealerFormula}
-                onChange={(e) => setDraft({ ...draft, dealerFormula: e.target.value })}
-                spellCheck={false}
-              />
-            </div>
-            <div>
-              <Label htmlFor="retail-formula">Розничная цена</Label>
-              <textarea
-                id="retail-formula"
-                className="mt-2 min-h-20 w-full rounded-lg border border-input bg-background p-3 font-mono text-sm"
-                value={draft.retailFormula}
-                onChange={(e) => setDraft({ ...draft, retailFormula: e.target.value })}
-                spellCheck={false}
-              />
-            </div>
-            <details className="rounded-lg bg-muted p-4">
-              <summary className="cursor-pointer text-sm font-medium">
-                Переменные и правила формулы
-              </summary>
-              <div className="mt-3 space-y-2 text-sm">
-                <p>Разрешены числа с точкой, + − * / и скобки. Код и функции запрещены.</p>
-                {Object.entries(FORMULA_VARIABLES).map(([key, text]) => (
-                  <p key={key}>
-                    <code className="font-semibold">{key}</code> — {text}
-                  </p>
-                ))}
-                <p>
-                  В розничной формуле: <code>dealerPrice</code> — итог дилера,{" "}
-                  <code>rrcMarkup</code> — розничная наценка (70% = 0.7).
-                </p>
-                <p>Размеры и количество створок формулы цены не меняют.</p>
-              </div>
-            </details>
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <Label htmlFor="rrc-markup">Розничная наценка, %</Label>
+                <Label htmlFor="rrc-markup">Розничная наценка (РРЦ), %</Label>
                 <Input
                   id="rrc-markup"
                   className="mt-2"

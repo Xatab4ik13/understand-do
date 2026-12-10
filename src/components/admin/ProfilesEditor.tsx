@@ -79,7 +79,7 @@ function Editor({ initial, revision }: { initial: ProfilesContent; revision: num
   const dirty = JSON.stringify(c) !== JSON.stringify(initial);
 
   return (
-    <section className="mt-10 rounded-2xl border border-border bg-card p-5 md:p-7">
+    <section className="rounded-2xl border border-border bg-card p-5 md:p-7">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
         <div className="min-w-0">
           <h2 className="text-xl font-semibold">Алюминиевый профиль</h2>
