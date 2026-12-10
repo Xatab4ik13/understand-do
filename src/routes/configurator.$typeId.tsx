@@ -528,7 +528,7 @@ function ConfiguratorPage() {
                       value={formatRub(result.nonStandardMarkup)}
                     />
                   )}
-                  <Row label="Цена общая" value={formatRub(result.totalWithMarkup)} bold />
+                  <Row label="Цена ОПТ" value={formatRub(result.totalWithMarkup)} accent />
                   <div className="my-3 border-t border-background/20" />
                   <Row label="Цена РРЦ" value={formatRub(result.rrcPrice)} accent />
                 </>
