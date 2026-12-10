@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 import subprocess
+import unicodedata
 
 project = Path('/var/www/brandalum')
 if not (project / '.output/server/index.mjs').exists():
@@ -14,10 +15,19 @@ if not (project / '.output/server/index.mjs').exists():
 data_dir = Path('/var/lib/brandalum')
 if (data_dir / 'admin-state.json').exists():
     raise SystemExit('Панель уже настроена. Управляйте администраторами через /admin.')
-login = input('Логин первого владельца (латиница): ').strip().lower()
-name = input('Имя владельца: ').strip()
-if not re.fullmatch(r'[a-z0-9@._-]{3,100}', login) or not name or len(name) > 100:
-    raise SystemExit('Некорректный логин или имя — ничего не изменено.')
+def clean(value):
+    # Drop invisible characters some terminals add when pasting.
+    value = unicodedata.normalize('NFKC', value)
+    return ''.join(ch for ch in value if unicodedata.category(ch)[0] not in 'CZ' or ch == ' ').strip()
+
+login = clean(input('Логин первого владельца (латиница): ')).lower()
+if not re.fullmatch(r'[a-z0-9@._-]{3,100}', login):
+    bad = sorted({ch for ch in login if not re.fullmatch(r'[a-z0-9@._-]', ch)})
+    hint = ('недопустимые символы: ' + ' '.join(bad) + ' (возможно, русская раскладка)') if bad else 'нужно от 3 символов'
+    raise SystemExit('Некорректный логин «' + login + '» — ' + hint + '. Ничего не изменено.')
+name = clean(input('Имя владельца: ')) or login
+if len(name) > 100:
+    raise SystemExit('Имя длиннее 100 символов — ничего не изменено.')
 password = getpass.getpass('Пароль (от 12 символов, ввод скрыт): ')
 confirmation = getpass.getpass('Повторите пароль: ')
 if password != confirmation or not 12 <= len(password) <= 200:
