@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GLASSES } from "./glasses";
 import { PARTITION_MODELS } from "./models";
 import { SETS } from "./sets";
-import { PARTITION_TYPES, NONSTANDARD_MARKUP, RRC_MARKUP } from "./types";
+import { PARTITION_TYPES, NONSTANDARD_MARKUP, NONSTANDARD_SASH, RRC_MARKUP } from "./types";
 import { evaluateExpression } from "./expression";
 
 const price = z.number().finite().min(0).max(10_000_000);
@@ -16,10 +16,39 @@ function prices(ids: string[]) {
     }
   });
 }
-export const pricingSchema = z
+// A 1,000 mm opening must still fit the sash for every type in the configurator.
+export const MIN_GLASS_HEIGHT = 1000 + Math.max(...PARTITION_TYPES.map((t) => t.sashHeightOffset));
+export const MAX_GLASS_COUNT = 200;
+const catalogGlassSchema = z
+  .object({
+    id: z.string().regex(/^[a-z][a-z0-9_-]{0,63}$/, "Некорректный код стекла"),
+    name: z.string().trim().min(1, "Укажите название стекла").max(120, "Сократите название стекла"),
+    active: z.boolean(),
+    maxHeight: z
+      .number()
+      .int("Высота стекла задаётся в целых миллиметрах")
+      .min(MIN_GLASS_HEIGHT, `Минимальный предел высоты створки — ${MIN_GLASS_HEIGHT} мм`)
+      .max(
+        NONSTANDARD_SASH.maxHeight,
+        `Высота створки не может превышать ${NONSTANDARD_SASH.maxHeight} мм`,
+      )
+      .optional(),
+  })
+  .strict();
+export type CatalogGlass = z.infer<typeof catalogGlassSchema>;
+
+const glassCatalog = z.array(catalogGlassSchema).min(1, "Добавьте стекло").max(MAX_GLASS_COUNT);
+const defaultCatalog: CatalogGlass[] = GLASSES.map(({ id, name, maxHeight }) => ({
+  id,
+  name,
+  active: true,
+  ...(maxHeight !== undefined ? { maxHeight } : {}),
+}));
+const pricingFields = z
   .object({
     typePrices: prices(PARTITION_TYPES.map((t) => t.id)),
-    glassPrices: prices(GLASSES.map((g) => g.id)),
+    glassCatalog,
+    glassPrices: z.record(price),
     modelPrices: prices(PARTITION_MODELS.map((m) => m.id)),
     setPrices: prices(Object.keys(SETS)),
     handlePrice: price,
@@ -29,9 +58,61 @@ export const pricingSchema = z
     retailFormula: z.string().min(1).max(500),
   })
   .strict();
-export type PricingConfig = z.infer<typeof pricingSchema>;
+export type PricingConfig = z.infer<typeof pricingFields>;
+
+export function activeGlasses(pricing: PricingConfig): CatalogGlass[] {
+  return pricing.glassCatalog.filter((item) => item.active);
+}
+
+function checkGlassCatalog(config: PricingConfig, ctx: z.RefinementCtx) {
+  const ids = new Set<string>();
+  const names = new Set<string>();
+  for (const [index, item] of config.glassCatalog.entries()) {
+    const name = item.name.replace(/\s+/g, " ").toLocaleLowerCase("ru-RU");
+    if (ids.has(item.id)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["glassCatalog", index, "id"],
+        message: "Коды стёкол должны быть уникальными",
+      });
+    }
+    if (names.has(name)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["glassCatalog", index, "name"],
+        message: `Название «${item.name}» уже используется`,
+      });
+    }
+    ids.add(item.id);
+    names.add(name);
+  }
+  if (!config.glassCatalog.some((item) => item.active)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["glassCatalog"],
+      message: "Оставьте хотя бы одно доступное стекло",
+    });
+  }
+  const keys = Object.keys(config.glassPrices);
+  if (keys.length !== ids.size || keys.some((key) => !ids.has(key))) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["glassPrices"],
+      message: "Для каждого стекла нужна одна цена за м²",
+    });
+  }
+}
+
+// Only a file written before the catalogue existed can omit it. Never restore
+// deleted or disabled items when a stale admin client submits an older payload.
+export const pricingSchema = pricingFields.superRefine(checkGlassCatalog);
+export const storedPricingSchema = pricingFields
+  .extend({ glassCatalog: glassCatalog.default(defaultCatalog) })
+  .superRefine(checkGlassCatalog);
+
 export const DEFAULT_PRICING: PricingConfig = {
   typePrices: Object.fromEntries(PARTITION_TYPES.map((t) => [t.id, t.basePrice])),
+  glassCatalog: structuredClone(defaultCatalog),
   glassPrices: Object.fromEntries(GLASSES.map((g) => [g.id, g.pricePerSqm])),
   modelPrices: Object.fromEntries(PARTITION_MODELS.map((m) => [m.id, m.price])),
   setPrices: Object.fromEntries(Object.values(SETS).map((s) => [s.id, s.price])),

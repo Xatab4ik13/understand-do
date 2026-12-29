@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { pricingQueryOptions } from "@/lib/configurator/pricingQuery";
 import { getPartitionType, type PartitionType } from "@/lib/configurator/types";
-import { GLASSES } from "@/lib/configurator/glasses";
+import { activeGlasses, type CatalogGlass } from "@/lib/configurator/pricingConfig";
 import { PROFILES } from "@/lib/configurator/profiles";
 import { PARTITION_MODELS } from "@/lib/configurator/models";
 import { SETS } from "@/lib/configurator/sets";
@@ -32,6 +32,8 @@ import { toast } from "sonner";
 import { Toaster } from "@/components/ui/sonner";
 import { PartitionProjection } from "@/components/configurator/PartitionProjection";
 import { exportOrderToPdf } from "@/lib/configurator/exportPdf";
+import { DealerOrderDialog } from "@/components/DealerOrderDialog";
+import type { OrderInput } from "@/lib/configurator/dealerQuote";
 import { ContactRequestDialog } from "@/components/ContactRequestDialog";
 import { logoUrl } from "@/lib/brand";
 import { TYPE_SCHEMES } from "@/lib/configurator/typeImages";
@@ -61,8 +63,10 @@ export const Route = createFileRoute("/configurator/$typeId")({
 });
 
 /** Вычислить макс. допустимую высоту проёма с учётом ограничения стекла */
-function maxOpeningHeight(type: PartitionType, glassId: string): number | undefined {
-  const glass = GLASSES.find((g) => g.id === glassId);
+function maxOpeningHeight(
+  type: PartitionType,
+  glass: CatalogGlass | undefined,
+): number | undefined {
   if (!glass?.maxHeight) return undefined;
   // sashHeight = openingHeight + offset → openingHeight = maxHeight − offset
   return glass.maxHeight - type.sashHeightOffset;
@@ -82,8 +86,9 @@ function ConfiguratorPage() {
   const { typeId } = Route.useLoaderData() as { typeId: string };
   const type = getPartitionType(typeId)!;
   const {
-    data: { pricing },
+    data: { pricing, revision },
   } = useSuspenseQuery(pricingQueryOptions());
+  const glasses = activeGlasses(pricing);
   const priceLabel = (value: number) => formatPrice(value, isDealer, pricing);
   const isDealer = useDealerMode();
   const invalidateDealer = useInvalidateDealerMode();
@@ -91,7 +96,7 @@ function ConfiguratorPage() {
   const [s, setS] = useState<Selections>(() => ({
     openingHeight: 0,
     openingWidth: 0,
-    glassId: GLASSES[4].id,
+    glassId: (glasses.find((g) => g.id === "g5") ?? glasses[0]).id,
     profileId: PROFILES[0].id,
     modelId: PARTITION_MODELS[0].id,
     setIds: type.sashes.map((sash) => sash.allowedSets[0]),
@@ -99,19 +104,21 @@ function ConfiguratorPage() {
     handleCount: Math.min(type.sashCount, type.maxHandleCount) || 1,
     handlePositions: type.sashes.map(() => []),
   }));
+  const [order, setOrder] = useState<OrderInput | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
 
+  const glass = glasses.find((g) => g.id === s.glassId);
+  const maxH = maxOpeningHeight(type, glass);
   const result = useMemo(() => calculate(type, s, pricing), [type, s, pricing]);
   const sashWidth = result.sashWidth;
 
   // Авто-clamp высоты проёма при смене стекла
   useEffect(() => {
-    const maxH = maxOpeningHeight(type, s.glassId);
     if (maxH && s.openingHeight > maxH) {
       setS((prev) => ({ ...prev, openingHeight: Math.floor(maxH) }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.glassId]);
+  }, [s.glassId, maxH]);
 
   // Авто-переключение системы, если текущая стала недопустимой
   useEffect(() => {
@@ -157,13 +164,15 @@ function ConfiguratorPage() {
 
   const handleCountOptions = Array.from({ length: type.maxHandleCount + 1 }, (_, i) => i);
 
-  const maxH = maxOpeningHeight(type, s.glassId);
-
-  const summaryLines = useMemo(() => buildSummaryLines(type.name, s, result), [type, s, result]);
+  const summaryLines = buildSummaryLines(type.name, s, result, glass?.name ?? "—", isDealer);
 
   const projectionWrapRef = useRef<HTMLDivElement | null>(null);
 
   const onDownloadPdf = async () => {
+    if (result.errors.length) {
+      toast.error(result.errors[0]);
+      return;
+    }
     const svg = projectionWrapRef.current?.querySelector("svg") as SVGSVGElement | null;
     if (!svg) {
       toast.error("Не удалось получить проекцию");
@@ -267,15 +276,13 @@ function ConfiguratorPage() {
               />
 
               <Field label="Выбор стекла">
-                <Select value={s.glassId} onValueChange={(v) => setS({ ...s, glassId: v })}>
-                  <SelectTrigger>
-                    <SelectValue>
-                      {GLASSES.find((g) => g.id === s.glassId)?.name ?? "—"}
-                    </SelectValue>
+                <Select value={glass?.id ?? ""} onValueChange={(v) => setS({ ...s, glassId: v })}>
+                  <SelectTrigger id="glass-select" className="min-w-0 [&>span]:truncate">
+                    <SelectValue placeholder="Выберите стекло">{glass?.name}</SelectValue>
                   </SelectTrigger>
-                  <SelectContent>
-                    {GLASSES.map((g) => (
-                      <SelectItem key={g.id} value={g.id}>
+                  <SelectContent className="max-w-[calc(100vw-2rem)]">
+                    {glasses.map((g) => (
+                      <SelectItem key={g.id} value={g.id} className="[overflow-wrap:anywhere]">
                         {g.name} — {priceLabel(pricing.glassPrices[g.id])}/м²
                       </SelectItem>
                     ))}
@@ -402,7 +409,7 @@ function ConfiguratorPage() {
                   openingWidth={s.openingWidth}
                   sashWidth={result.sashWidth}
                   sashHeight={result.sashHeight}
-                  glassId={s.glassId}
+                  glassName={glass?.name ?? ""}
                   profileId={s.profileId}
                   modelId={s.modelId}
                   openings={s.openings}
@@ -522,7 +529,7 @@ function ConfiguratorPage() {
                   <Row label="Цена" value={formatRub(result.totalPrice)} bold />
                   {result.isNonStandard && (
                     <Row
-                      label={`Наценка нестандарт +${Math.round(pricing.nonStandardMarkup * 100)}%`}
+                      label={`Наценка на стекло за нестандарт +${(pricing.nonStandardMarkup * 100).toLocaleString("ru-RU")}%`}
                       value={formatRub(result.nonStandardMarkup)}
                     />
                   )}
@@ -533,7 +540,10 @@ function ConfiguratorPage() {
               ) : (
                 <>
                   {result.isNonStandard && (
-                    <Row label="Наценка нестандарт" value={priceLabel(result.nonStandardMarkup)} />
+                    <Row
+                      label="Наценка на стекло за нестандарт"
+                      value={priceLabel(result.nonStandardMarkup)}
+                    />
                   )}
                   <Row label="Цена" value={formatRub(result.rrcPrice)} accent />
                 </>
@@ -571,11 +581,20 @@ function ConfiguratorPage() {
           <Button onClick={onDownloadPdf} className="w-full">
             <Download className="mr-2 h-4 w-4" /> Скачать PDF
           </Button>
-          <Button variant="outline" onClick={() => setContactOpen(true)} className="w-full">
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (!isDealer) return setContactOpen(true);
+              if (result.errors.length) return toast.error(result.errors[0]);
+              setOrder({ typeId, selections: s, revision });
+            }}
+            className="w-full"
+          >
             <Mail className="mr-2 h-4 w-4" /> Оставить заявку
           </Button>
         </aside>
       </main>
+      {order && <DealerOrderDialog input={order} onClose={() => setOrder(null)} />}
       <ContactRequestDialog open={contactOpen} onOpenChange={setContactOpen} />
     </div>
   );
@@ -675,8 +694,9 @@ function buildSummaryLines(
   typeName: string,
   s: Selections,
   r: ReturnType<typeof calculate>,
+  glass: string,
+  isDealer: boolean,
 ): string[] {
-  const glass = GLASSES.find((g) => g.id === s.glassId)?.name ?? "—";
   const profile = PROFILES.find((p) => p.id === s.profileId);
   const model = PARTITION_MODELS.find((m) => m.id === s.modelId)?.code ?? "—";
   const lines = [
@@ -698,7 +718,7 @@ function buildSummaryLines(
       return `  ${i + 1}. ${SETS[id]?.name ?? id} — открывание: ${s.openings[i]}${posStr}`;
     }),
     ``,
-    `Цена: ${formatRub(r.rrcPrice)}`,
+    isDealer ? `Цена ОПТ: ${formatRub(r.totalWithMarkup)}` : `Цена: ${formatRub(r.rrcPrice)}`,
   ];
   return lines.filter((l) => l !== null && l !== undefined) as string[];
 }

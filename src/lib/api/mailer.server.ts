@@ -22,11 +22,8 @@ export function getTransporter(): nodemailer.Transporter {
     connectionTimeout: 15_000,
     greetingTimeout: 15_000,
     socketTimeout: 20_000,
-    logger: true,
-    debug: true,
   });
   return cached;
-
 }
 
 export function getFrom(): string {

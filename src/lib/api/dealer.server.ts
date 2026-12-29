@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { setResponseHeader, useSession } from "@tanstack/react-start/server";
-import { readState } from "./adminStore.server";
+import { setResponseHeader, useSession as getServerSession } from "@tanstack/react-start/server";
+import { dealerIdentity } from "../dealerIdentity";
+import { readState, type AdminState } from "./adminStore.server";
 import { hashPassword, verifyPassword } from "./adminSecurity.server";
 
 type DealerSession = { dealer?: boolean; dealerId?: string };
@@ -21,10 +22,17 @@ function sessionConfig() {
   };
 }
 
+export async function currentDealer(state: AdminState) {
+  setResponseHeader("Cache-Control", "private, no-store");
+  const session = await getServerSession<DealerSession>(sessionConfig());
+  const dealer = state.dealers.find((d) => d.id === session.data.dealerId && d.enabled);
+  return dealer ? dealerIdentity(dealer) : null;
+}
+
 // Every check rereads the stored account, so disabling a dealer revokes access immediately.
 export async function dealerMode() {
   setResponseHeader("Cache-Control", "private, no-store");
-  const session = await useSession<DealerSession>(sessionConfig());
+  const session = await getServerSession<DealerSession>(sessionConfig());
   if (session.data.dealerId) {
     const state = await readState();
     const dealer = state.dealers.find((d) => d.id === session.data.dealerId && d.enabled);
@@ -35,7 +43,7 @@ export async function dealerMode() {
 
 export async function loginDealer(login: string, password: string) {
   setResponseHeader("Cache-Control", "private, no-store");
-  const session = await useSession<DealerSession>(sessionConfig());
+  const session = await getServerSession<DealerSession>(sessionConfig());
   const normalized = login.trim().toLowerCase();
   if (!normalized) {
     // Legacy shared password stays valid until it is removed from the server .env.
@@ -55,7 +63,7 @@ export async function loginDealer(login: string, password: string) {
 }
 
 export async function logoutDealer() {
-  const session = await useSession<DealerSession>(sessionConfig());
+  const session = await getServerSession<DealerSession>(sessionConfig());
   await session.clear();
   return { ok: true as const };
 }

@@ -3,13 +3,17 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DEFAULT_PROFILES_CONTENT, type ProfilesContent } from "../profilesContent";
 import { DEFAULT_TECHNICAL, type TechnicalContent } from "../technicalContent";
-import { getRequestHeader, setResponseHeader, useSession } from "@tanstack/react-start/server";
+import {
+  getRequestHeader,
+  setResponseHeader,
+  useSession as getServerSession,
+} from "@tanstack/react-start/server";
 import { directory, readState, updateState, type AdminState } from "./adminStore.server";
 import { canManageAccounts, hashPassword, verifyPassword } from "./adminSecurity.server";
-import { validatePricing, type PricingConfig } from "../configurator/pricingConfig";
+import { activeGlasses, validatePricing, type PricingConfig } from "../configurator/pricingConfig";
 import { calculate, type Selections } from "../configurator/calculate";
 import { PARTITION_TYPES } from "../configurator/types";
-import { GLASSES } from "../configurator/glasses";
+import { dealerIdentity } from "../dealerIdentity";
 import { PARTITION_MODELS } from "../configurator/models";
 
 function sessionConfig() {
@@ -40,12 +44,12 @@ export function requireSameOrigin() {
 async function currentUser(state: AdminState) {
   privateResponse();
   if ((process.env["SESSION_SECRET"]?.length ?? 0) < 32) return null;
-  const session = await useSession<{ userId?: string }>(sessionConfig());
+  const session = await getServerSession<{ userId?: string }>(sessionConfig());
   const user = state.users.find((u) => u.id === session.data.userId && u.enabled);
   const role = user ? state.roles[user.id] : undefined;
   return user && role ? { id: user.id, login: user.login, name: user.name, role } : null;
 }
-async function requireAdmin(state: AdminState, accounts = false) {
+export async function requireAdmin(state: AdminState, accounts = false) {
   const user = await currentUser(state);
   if (!user || (accounts && !canManageAccounts(user.role)))
     throw new Error("Нет доступа. Войдите в административную панель.");
@@ -58,7 +62,15 @@ export async function adminView() {
     state.users.length > 0 ||
     Boolean(process.env["ADMIN_LOGIN"] && (process.env["ADMIN_PASSWORD"]?.length ?? 0) >= 12);
   if (!user)
-    return { user: null, configured, pricing: null, revision: 0, updatedAt: null, accounts: [], dealers: [] };
+    return {
+      user: null,
+      configured,
+      pricing: null,
+      revision: 0,
+      updatedAt: null,
+      accounts: [],
+      dealers: [],
+    };
   return {
     user,
     configured,
@@ -75,7 +87,7 @@ export async function adminView() {
         }))
       : [],
     dealers: canManageAccounts(user.role)
-      ? state.dealers.map((d) => ({ id: d.id, login: d.login, name: d.name, enabled: d.enabled }))
+      ? state.dealers.map((d) => ({ ...dealerIdentity(d), enabled: d.enabled }))
       : [],
   };
 }
@@ -111,7 +123,7 @@ export async function loginAdmin(login: string, password: string) {
   const hash = user?.passwordHash ?? (await hashPassword(randomUUID()));
   if (!(await verifyPassword(password, hash)) || !user || !state.roles[user.id])
     return { ok: false, error: "Неверный логин или пароль" };
-  const session = await useSession<{ userId?: string }>(sessionConfig());
+  const session = await getServerSession<{ userId?: string }>(sessionConfig());
   await session.clear();
   await session.update({ userId: user.id });
   return { ok: true, error: null };
@@ -119,13 +131,13 @@ export async function loginAdmin(login: string, password: string) {
 export async function logoutAdmin() {
   requireSameOrigin();
   privateResponse();
-  const session = await useSession(sessionConfig());
+  const session = await getServerSession(sessionConfig());
   await session.clear();
   return { ok: true };
 }
 export function checkAllCalculations(pricing: PricingConfig) {
   for (const type of PARTITION_TYPES)
-    for (const glass of GLASSES)
+    for (const glass of activeGlasses(pricing))
       for (const model of PARTITION_MODELS)
         for (const height of [1500, 2700]) {
           const s: Selections = {
@@ -200,14 +212,21 @@ export async function publicPricing() {
   const state = await readState();
   return { pricing: state.pricing, revision: state.revision };
 }
-export async function addDealer(input: { login: string; name: string; password: string }) {
+export async function addDealer(input: {
+  email?: string;
+  login: string;
+  name: string;
+  password: string;
+}) {
   requireSameOrigin();
   return updateState(async (state) => {
     await requireAdmin(state, true);
     if (state.dealers.length >= 500) throw new Error("Достигнут лимит в 500 дилеров");
     const login = input.login.trim().toLowerCase();
-    if (state.dealers.some((d) => d.login === login)) throw new Error("Этот логин уже используется");
+    if (state.dealers.some((d) => d.login === login))
+      throw new Error("Этот логин уже используется");
     state.dealers.push({
+      ...(input.email ? { email: input.email } : {}),
       id: randomUUID(),
       login,
       name: input.name.trim(),
@@ -217,13 +236,22 @@ export async function addDealer(input: { login: string; name: string; password: 
     return { ok: true };
   });
 }
-export async function updateDealer(input: { id: string; enabled?: boolean; password?: string }) {
+export async function updateDealer(input: {
+  email?: string;
+  id: string;
+  enabled?: boolean;
+  password?: string;
+}) {
   requireSameOrigin();
   return updateState(async (state) => {
     await requireAdmin(state, true);
     const dealer = state.dealers.find((d) => d.id === input.id);
     if (!dealer) throw new Error("Дилер не найден");
     if (input.enabled !== undefined) dealer.enabled = input.enabled;
+    if (input.email !== undefined) {
+      if (input.email) dealer.email = input.email;
+      else delete dealer.email;
+    }
     if (input.password) dealer.passwordHash = await hashPassword(input.password);
     return { ok: true };
   });
@@ -262,7 +290,7 @@ const IMAGE_TYPES: Record<string, { ext: string; check: (b: Buffer) => boolean }
     check: (b) => b.subarray(0, 4).toString() === "RIFF" && b.subarray(8, 12).toString() === "WEBP",
   },
 };
-export async function uploadImage(file: File, folder: "technical" | "profiles") {
+export async function uploadImage(file: File, folder: "technical" | "profiles" | "company") {
   requireSameOrigin();
   const state = await readState();
   await requireAdmin(state);
@@ -280,7 +308,10 @@ export async function uploadImage(file: File, folder: "technical" | "profiles") 
 export async function profilesContent() {
   setResponseHeader("Cache-Control", "no-store");
   const state = await readState();
-  return { content: state.profilesContent ?? DEFAULT_PROFILES_CONTENT, revision: state.profilesRevision };
+  return {
+    content: state.profilesContent ?? DEFAULT_PROFILES_CONTENT,
+    revision: state.profilesRevision,
+  };
 }
 export async function saveProfiles(content: ProfilesContent, revision: number) {
   requireSameOrigin();

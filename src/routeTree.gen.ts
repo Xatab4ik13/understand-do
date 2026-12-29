@@ -19,6 +19,7 @@ import { Route as ConfiguratorTypeIdRouteImport } from './routes/configurator.$t
 import { Route as ProductsBrendorsRouteImport } from './routes/products.brendors'
 import { Route as ProfilesIndexRouteImport } from './routes/profiles.index'
 import { Route as ProfilesSlugRouteImport } from './routes/profiles.$slug'
+import { Route as MediaCompanyNameRouteImport } from './routes/media/company.$name'
 import { Route as MediaProfilesNameRouteImport } from './routes/media/profiles.$name'
 import { Route as MediaTechnicalNameRouteImport } from './routes/media/technical.$name'
 
@@ -72,6 +73,11 @@ const ProfilesSlugRoute = ProfilesSlugRouteImport.update({
   path: '/profiles/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const MediaCompanyNameRoute = MediaCompanyNameRouteImport.update({
+  id: '/media/company/$name',
+  path: '/media/company/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MediaProfilesNameRoute = MediaProfilesNameRouteImport.update({
   id: '/media/profiles/$name',
   path: '/media/profiles/$name',
@@ -94,6 +100,7 @@ export interface FileRoutesByFullPath {
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
   '/profiles/': typeof ProfilesIndexRoute
+  '/media/company/$name': typeof MediaCompanyNameRoute
   '/media/profiles/$name': typeof MediaProfilesNameRoute
   '/media/technical/$name': typeof MediaTechnicalNameRoute
 }
@@ -108,6 +115,7 @@ export interface FileRoutesByTo {
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
   '/profiles': typeof ProfilesIndexRoute
+  '/media/company/$name': typeof MediaCompanyNameRoute
   '/media/profiles/$name': typeof MediaProfilesNameRoute
   '/media/technical/$name': typeof MediaTechnicalNameRoute
 }
@@ -123,6 +131,7 @@ export interface FileRoutesById {
   '/products/brendors': typeof ProductsBrendorsRoute
   '/profiles/$slug': typeof ProfilesSlugRoute
   '/profiles/': typeof ProfilesIndexRoute
+  '/media/company/$name': typeof MediaCompanyNameRoute
   '/media/profiles/$name': typeof MediaProfilesNameRoute
   '/media/technical/$name': typeof MediaTechnicalNameRoute
 }
@@ -139,6 +148,7 @@ export interface FileRouteTypes {
     | '/products/brendors'
     | '/profiles/$slug'
     | '/profiles/'
+    | '/media/company/$name'
     | '/media/profiles/$name'
     | '/media/technical/$name'
   fileRoutesByTo: FileRoutesByTo
@@ -153,6 +163,7 @@ export interface FileRouteTypes {
     | '/products/brendors'
     | '/profiles/$slug'
     | '/profiles'
+    | '/media/company/$name'
     | '/media/profiles/$name'
     | '/media/technical/$name'
   id:
@@ -167,6 +178,7 @@ export interface FileRouteTypes {
     | '/products/brendors'
     | '/profiles/$slug'
     | '/profiles/'
+    | '/media/company/$name'
     | '/media/profiles/$name'
     | '/media/technical/$name'
   fileRoutesById: FileRoutesById
@@ -182,6 +194,7 @@ export interface RootRouteChildren {
   ProductsBrendorsRoute: typeof ProductsBrendorsRoute
   ProfilesSlugRoute: typeof ProfilesSlugRoute
   ProfilesIndexRoute: typeof ProfilesIndexRoute
+  MediaCompanyNameRoute: typeof MediaCompanyNameRoute
   MediaProfilesNameRoute: typeof MediaProfilesNameRoute
   MediaTechnicalNameRoute: typeof MediaTechnicalNameRoute
 }
@@ -258,6 +271,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProfilesSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/media/company/$name': {
+      id: '/media/company/$name'
+      path: '/media/company/$name'
+      fullPath: '/media/company/$name'
+      preLoaderRoute: typeof MediaCompanyNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/media/profiles/$name': {
       id: '/media/profiles/$name'
       path: '/media/profiles/$name'
@@ -286,6 +306,7 @@ const rootRouteChildren: RootRouteChildren = {
   ProductsBrendorsRoute: ProductsBrendorsRoute,
   ProfilesSlugRoute: ProfilesSlugRoute,
   ProfilesIndexRoute: ProfilesIndexRoute,
+  MediaCompanyNameRoute: MediaCompanyNameRoute,
   MediaProfilesNameRoute: MediaProfilesNameRoute,
   MediaTechnicalNameRoute: MediaTechnicalNameRoute,
 }

@@ -1,6 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useSuspenseQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
+import { CompanyDetails, CompanyGallery } from "@/components/CompanyDetails";
+import { companyQuery } from "@/lib/api/company.functions";
+import { Toaster } from "@/components/ui/sonner";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
@@ -9,18 +13,18 @@ import { submitContactRequest } from "@/lib/api/contact.functions";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/contacts")({
-  head: () => ({
+  loader: ({ context }) => context.queryClient.ensureQueryData(companyQuery()),
+  head: ({ loaderData }) => ({
     meta: [
-      { title: "Контакты — Brand Alum" },
+      { title: "Контакты — " + (loaderData?.content.name ?? "Brand Alum") },
       {
         name: "description",
-        content:
-          "Контакты Brand Alum: производство межкомнатных алюминиевых стеклянных перегородок в Москве",
+        content: loaderData?.content.description.slice(0, 200) || "Контакты Brand Alum",
       },
-      { property: "og:title", content: "Контакты — Brand Alum" },
+      { property: "og:title", content: "Контакты — " + (loaderData?.content.name ?? "Brand Alum") },
       {
         property: "og:description",
-        content: "Контакты Brand Alum: производство алюминиевых стеклянных перегородок в Москве",
+        content: loaderData?.content.description.slice(0, 200) || "Контакты Brand Alum",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
@@ -39,8 +43,7 @@ function ContactForm() {
     website: "",
   });
 
-  const reset = () =>
-    setForm({ name: "", phone: "", email: "", message: "", website: "" });
+  const reset = () => setForm({ name: "", phone: "", email: "", message: "", website: "" });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -121,8 +124,12 @@ function ContactForm() {
 }
 
 function Contacts() {
+  const {
+    data: { content },
+  } = useSuspenseQuery(companyQuery());
   return (
     <div className="min-h-screen bg-background">
+      <Toaster richColors />
       <SiteHeader />
 
       <main className="mx-auto max-w-6xl px-5 py-12 md:px-8 md:py-20">
@@ -131,42 +138,9 @@ function Contacts() {
         </h1>
 
         <div className="mt-12 grid gap-14 md:grid-cols-[0.8fr_1.2fr] md:gap-20">
-          <div className="space-y-6">
-            <p className="text-base leading-relaxed text-foreground md:text-lg">
-              Компания Brandalum — производство межкомнатных алюминиевых стеклянных
-              перегородок в Москве.
-            </p>
-
-            <div className="border-t border-border pt-5">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-                Контакты
-              </h2>
-              <p className="mt-2 text-base text-foreground">
-                <a
-                  href="mailto:zakaz@brandalum.ru"
-                  className="transition-opacity hover:opacity-70"
-                >
-                  zakaz@brandalum.ru
-                </a>
-              </p>
-              <p className="mt-1 text-base text-foreground">
-                <a
-                  href="tel:+79060640955"
-                  className="transition-opacity hover:opacity-70"
-                >
-                  89060640955
-                </a>
-              </p>
-            </div>
-
-            <div className="border-t border-border pt-5">
-              <h2 className="text-sm font-semibold uppercase tracking-wide text-foreground">
-                Адрес
-              </h2>
-              <p className="mt-2 text-base text-foreground">
-                Москва, Симферопольское шоссе 15/1, 3й этаж
-              </p>
-            </div>
+          <div className="min-w-0 space-y-6">
+            <CompanyDetails company={content} />
+            <CompanyGallery company={content} />
           </div>
 
           <div>

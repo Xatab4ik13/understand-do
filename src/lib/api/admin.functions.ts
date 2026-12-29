@@ -52,6 +52,11 @@ export const toggleAdmin = createServerFn({ method: "POST" })
   .handler(async ({ data }) =>
     (await import("./admin.server")).setAdminEnabled(data.id, data.enabled),
   );
+const dealerEmail = z
+  .string()
+  .trim()
+  .pipe(z.string().email().max(254).or(z.literal("")))
+  .optional();
 const dealerLoginSchema = z
   .string()
   .trim()
@@ -63,6 +68,7 @@ export const createDealer = createServerFn({ method: "POST" })
     z
       .object({
         login: dealerLoginSchema,
+        email: dealerEmail,
         name: z.string().trim().min(1).max(100),
         password: z.string().min(8).max(200),
       })
@@ -75,13 +81,17 @@ export const editDealer = createServerFn({ method: "POST" })
       .object({
         id: z.string().uuid(),
         enabled: z.boolean().optional(),
+        email: dealerEmail,
         password: z.string().min(8).max(200).optional(),
       })
       .strict(),
   )
   .handler(async ({ data }) => {
-    const input: { id: string; enabled?: boolean; password?: string } = { id: data.id };
+    const input: { id: string; enabled?: boolean; email?: string; password?: string } = {
+      id: data.id,
+    };
     if (data.enabled !== undefined) input.enabled = data.enabled;
+    if (data.email !== undefined) input.email = data.email;
     if (data.password !== undefined) input.password = data.password;
     return (await import("./admin.server")).updateDealer(input);
   });
@@ -93,7 +103,9 @@ export const getTechnicalContent = createServerFn({ method: "GET" }).handler(asy
 );
 export const updateTechnicalContent = createServerFn({ method: "POST" })
   .inputValidator(
-    z.object({ content: technicalContentSchema, revision: z.number().int().nonnegative() }).strict(),
+    z
+      .object({ content: technicalContentSchema, revision: z.number().int().nonnegative() })
+      .strict(),
   )
   .handler(async ({ data }) =>
     (await import("./admin.server")).saveTechnical(data.content, data.revision),
@@ -106,7 +118,9 @@ export const uploadTechnicalImage = createServerFn({ method: "POST" })
     const folder = d.get("folder") === "profiles" ? ("profiles" as const) : ("technical" as const);
     return { file, folder };
   })
-  .handler(async ({ data }) => (await import("./admin.server")).uploadImage(data.file, data.folder));
+  .handler(async ({ data }) =>
+    (await import("./admin.server")).uploadImage(data.file, data.folder),
+  );
 export const getProfilesContent = createServerFn({ method: "GET" }).handler(async () =>
   (await import("./admin.server")).profilesContent(),
 );

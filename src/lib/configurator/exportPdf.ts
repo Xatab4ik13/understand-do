@@ -11,7 +11,6 @@ function loadImage(url: string, useCors = true): Promise<HTMLImageElement> {
   });
 }
 
-
 async function urlToDataUrl(url: string): Promise<string | null> {
   try {
     const res = await fetch(url, { mode: "cors", credentials: "omit" });
@@ -54,12 +53,9 @@ async function svgToImage(svg: SVGSVGElement): Promise<HTMLImageElement> {
   });
 
   const xml = new XMLSerializer().serializeToString(clone);
-  const dataUrl =
-    "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
+  const dataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(xml);
   return await loadImage(dataUrl, false);
 }
-
-
 
 export interface PdfExportOptions {
   fileName: string;
@@ -129,6 +125,7 @@ function parseLines(lines: string[]): {
     if (section === "prices") {
       const highlight =
         label.toLowerCase().includes("общая") ||
+        label.toLowerCase().includes("опт") ||
         label.toLowerCase().includes("ррц");
       prices.push({ label, value, highlight });
     } else {
@@ -140,10 +137,9 @@ function parseLines(lines: string[]): {
 
 export async function exportOrderToPdf(opts: PdfExportOptions): Promise<void> {
   const svgImg = await svgToImage(opts.projectionSvg).catch((e) => {
-      console.warn("SVG projection render failed", e);
-      return null;
-    });
-
+    console.warn("SVG projection render failed", e);
+    return null;
+  });
 
   // A4 при 150 dpi
   const DPI = 150;
@@ -190,11 +186,7 @@ export async function exportOrderToPdf(opts: PdfExportOptions): Promise<void> {
   ctx.font = `20px ${FONT}`;
   ctx.fillStyle = COLOR_MUTED;
   ctx.textAlign = "right";
-  ctx.fillText(
-    new Date().toLocaleDateString("ru-RU"),
-    pageW - margin,
-    headerTop + 16,
-  );
+  ctx.fillText(new Date().toLocaleDateString("ru-RU"), pageW - margin, headerTop + 16);
 
   ctx.fillStyle = COLOR_TEXT;
   ctx.font = `bold 26px ${FONT}`;
@@ -243,7 +235,6 @@ export async function exportOrderToPdf(opts: PdfExportOptions): Promise<void> {
     ctx.textAlign = "left";
   }
 
-
   // ---------- Парсинг данных ----------
   const { params, sashes, prices } = parseLines(opts.lines);
 
@@ -252,7 +243,11 @@ export async function exportOrderToPdf(opts: PdfExportOptions): Promise<void> {
     ctx.fillStyle = COLOR_MUTED;
     ctx.font = `14px ${FONT}`;
     ctx.textAlign = "center";
-    ctx.fillText("Сформировано в конфигураторе перегородок Brand Alum", pageW / 2, pageH - margin + 12);
+    ctx.fillText(
+      "Сформировано в конфигураторе перегородок Brand Alum",
+      pageW / 2,
+      pageH - margin + 12,
+    );
     doc.addImage(canvas.toDataURL("image/jpeg", 0.95), "JPEG", 0, 0, 210, 297);
     ctx.textAlign = "left";
   };
@@ -276,14 +271,30 @@ export async function exportOrderToPdf(opts: PdfExportOptions): Promise<void> {
   };
 
   // ---------- Таблица параметров ----------
-  drawSectionTitle("Параметры заказа");
-
   const tableX = margin;
   const tableW = pageW - margin * 2;
-  const rowH = 40;
   const labelColW = Math.round(tableW * 0.42);
   const kvParams = params.filter((p) => p.type === "kv");
-  const tableH = rowH * kvParams.length;
+  // Names in the editable catalog may span multiple lines.
+  ctx.font = "bold 18px " + FONT;
+  const tableRows = kvParams.map((row) => {
+    const lines: string[] = [];
+    let value = "";
+    for (const char of row.value ?? "") {
+      if (value && ctx.measureText(value + char).width > tableW - labelColW - 20) {
+        const lastSpace = value.lastIndexOf(" ");
+        const cut = lastSpace > 0 ? lastSpace : value.length;
+        lines.push(value.slice(0, cut));
+        value = value.slice(cut).trimStart();
+      }
+      value += char;
+    }
+    lines.push(value);
+    return { ...row, lines, rowH: 40 + (lines.length - 1) * 22 };
+  });
+  const tableH = tableRows.reduce((sum, row) => sum + row.rowH, 0);
+  ensureSpace(40 + tableH);
+  drawSectionTitle("Параметры заказа");
 
   // Контур таблицы
   ctx.fillStyle = "#ffffff";
@@ -291,8 +302,9 @@ export async function exportOrderToPdf(opts: PdfExportOptions): Promise<void> {
   ctx.fill();
 
   // Строки с альтернативным фоном
-  kvParams.forEach((row, i) => {
-    const ry = y + i * rowH;
+  let ry = y;
+  tableRows.forEach((row, i) => {
+    const { rowH } = row;
     if (i % 2 === 1) {
       ctx.fillStyle = COLOR_ROW_ALT;
       ctx.fillRect(tableX + 1, ry, tableW - 2, rowH);
@@ -313,7 +325,8 @@ export async function exportOrderToPdf(opts: PdfExportOptions): Promise<void> {
     ctx.fillText(row.label ?? "", tableX + 20, ry + 11);
     ctx.fillStyle = COLOR_TEXT;
     ctx.font = `bold 18px ${FONT}`;
-    ctx.fillText(row.value ?? "", tableX + labelColW, ry + 11);
+    row.lines.forEach((part, j) => ctx.fillText(part, tableX + labelColW, ry + 11 + j * 22));
+    ry += rowH;
   });
 
   // Внешняя рамка таблицы

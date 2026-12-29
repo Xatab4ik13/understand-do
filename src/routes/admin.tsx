@@ -10,6 +10,7 @@ import { AdminAccounts } from "@/components/admin/AdminAccounts";
 import { DealerAccounts } from "@/components/admin/DealerAccounts";
 import { TechnicalEditor } from "@/components/admin/TechnicalEditor";
 import { ProfilesEditor } from "@/components/admin/ProfilesEditor";
+import { CompanyEditor } from "@/components/admin/CompanyEditor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -26,6 +27,7 @@ const SECTIONS = [
   { id: "prices", label: "Цены" },
   { id: "technical", label: "Техническая информация" },
   { id: "profiles", label: "Алюминиевый профиль" },
+  { id: "company", label: "О компании" },
   { id: "dealers", label: "Дилеры", owner: true },
   { id: "admins", label: "Администраторы", owner: true },
 ] as const;
@@ -173,8 +175,8 @@ function AdminPage() {
           </section>
         ) : (
           data.pricing && (
-            <div className="grid items-start gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
-              <nav aria-label="Разделы панели" className="md:sticky md:top-28">
+            <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[220px_minmax(0,1fr)]">
+              <nav aria-label="Разделы панели" className="min-w-0 md:sticky md:top-28">
                 <ul className="flex gap-1 overflow-x-auto rounded-2xl border border-border bg-card p-2 md:flex-col">
                   {sections.map((s) => (
                     <li key={s.id} className="shrink-0">
@@ -196,15 +198,16 @@ function AdminPage() {
                 )}
                 {active === "technical" && <TechnicalEditor />}
                 {active === "profiles" && <ProfilesEditor />}
+                {active === "company" && <CompanyEditor />}
                 {active === "dealers" && isOwner && <DealerAccounts dealers={data.dealers} />}
                 {active === "admins" && isOwner && data.user && (
                   <AdminAccounts accounts={data.accounts} selfId={data.user.id} />
                 )}
-              {signout.error && (
-                <p role="alert" className="mt-4 text-destructive">
-                  {signout.error.message}
-                </p>
-              )}
+                {signout.error && (
+                  <p role="alert" className="mt-4 text-destructive">
+                    {signout.error.message}
+                  </p>
+                )}
               </div>
             </div>
           )

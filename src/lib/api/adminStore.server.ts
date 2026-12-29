@@ -1,8 +1,9 @@
+import { companyContentSchema } from "../companyContent";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { DEFAULT_PRICING, pricingSchema } from "../configurator/pricingConfig";
+import { DEFAULT_PRICING, storedPricingSchema } from "../configurator/pricingConfig";
 import { technicalContentSchema } from "../technicalContent";
 import { profilesContentSchema } from "../profilesContent";
 
@@ -21,6 +22,7 @@ const stateSchema = z.object({
   dealers: z
     .array(
       z.object({
+        email: z.string().email().max(254).optional(),
         id: z.string(),
         login: z.string(),
         name: z.string(),
@@ -31,7 +33,9 @@ const stateSchema = z.object({
     .max(500)
     .default([]),
   roles: z.record(z.enum(["owner", "editor"])),
-  pricing: pricingSchema,
+  pricing: storedPricingSchema,
+  company: companyContentSchema.optional(),
+  companyRevision: z.number().int().nonnegative().default(0),
   technical: technicalContentSchema.optional(),
   technicalRevision: z.number().int().nonnegative().default(0),
   profilesContent: profilesContentSchema.optional(),
@@ -59,6 +63,7 @@ export async function readState(): Promise<AdminState> {
       roles: {},
       pricing: structuredClone(DEFAULT_PRICING),
       revision: 0,
+      companyRevision: 0,
       technicalRevision: 0,
       profilesRevision: 0,
       updatedAt: null,
@@ -71,11 +76,12 @@ export function updateState<T>(update: (state: AdminState) => Promise<T> | T): P
   const result = pending.then(async () => {
     const state = await readState();
     const value = await update(state);
-    stateSchema.parse(state);
+    const json = JSON.stringify(stateSchema.parse(state));
+    if (json.length > 1_000_000) throw new Error("Хранилище превышает допустимый размер");
     const dir = directory();
     await mkdir(dir, { recursive: true, mode: 0o700 });
     const temporary = join(dir, `${randomUUID()}.tmp`);
-    await writeFile(temporary, JSON.stringify(state), { mode: 0o600 });
+    await writeFile(temporary, json, { mode: 0o600 });
     await rename(temporary, join(dir, "admin-state.json"));
     return value;
   });

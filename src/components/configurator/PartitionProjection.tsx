@@ -1,75 +1,9 @@
-import { GLASSES } from "@/lib/configurator/glasses";
+import { useId } from "react";
+import { MODEL_MULLIONS } from "@/lib/configurator/mullions";
 import { PROFILES } from "@/lib/configurator/profiles";
 import { formatMm } from "@/lib/configurator/calculate";
 import { projectionGeometry } from "@/lib/configurator/projectionGeometry";
 import type { PartitionType, OpeningOption } from "@/lib/configurator/types";
-
-/**
- * Раскладка импостов (внутренних перемычек) для каждой модели ALP.
- * Координаты в долях створки: x ∈ [0..1] по ширине, y ∈ [0..1] по высоте.
- * Соответствует фото моделей в public/img/models.
- */
-type Mullion =
-  | { type: "h"; y: number; x1?: number; x2?: number }
-  | { type: "v"; x: number; y1?: number; y2?: number };
-
-const MODEL_MULLIONS: Record<string, Mullion[]> = {
-  // ALP 01 — цельное полотно
-  m1: [],
-  // ALP 02 — вертикаль по центру + одна горизонталь в нижней трети
-  m2: [
-    { type: "v", x: 0.5 },
-    { type: "h", y: 0.68 },
-  ],
-  // ALP 03 — вертикаль по центру + 2 горизонтали (3 ряда)
-  m3: [
-    { type: "v", x: 0.5 },
-    { type: "h", y: 0.35 },
-    { type: "h", y: 0.68 },
-  ],
-  // ALP 04 — 2 горизонтали (3 равных ряда)
-  m4: [
-    { type: "h", y: 0.33 },
-    { type: "h", y: 0.68 },
-  ],
-  // ALP 05 — верхняя и нижняя фрамуги, в каждой центральная вертикаль
-  m5: [
-    { type: "h", y: 0.18 },
-    { type: "v", x: 0.5, y1: 0, y2: 0.18 },
-    { type: "h", y: 0.83 },
-    { type: "v", x: 0.5, y1: 0.83, y2: 1 },
-  ],
-  // ALP 06 — сетка 2×5 (вертикаль + 4 горизонтали)
-  m6: [
-    { type: "v", x: 0.5 },
-    { type: "h", y: 0.2 },
-    { type: "h", y: 0.4 },
-    { type: "h", y: 0.6 },
-    { type: "h", y: 0.8 },
-  ],
-  // ALP 07 — 3 горизонтали (4 ряда)
-  m7: [
-    { type: "h", y: 0.25 },
-    { type: "h", y: 0.5 },
-    { type: "h", y: 0.75 },
-  ],
-  // ALP 08 — нижняя цокольная фрамуга
-  m8: [{ type: "h", y: 0.9 }],
-  // ALP 09 — две горизонтали в нижней половине (узкая полоса)
-  m9: [
-    { type: "h", y: 0.56 },
-    { type: "h", y: 0.64 },
-  ],
-  // ALP 10 — верхняя и нижняя фрамуги + две полноразмерные боковые вертикали
-  m10: [
-    { type: "h", y: 0.06 },
-    { type: "h", y: 0.94 },
-    { type: "v", x: 0.17 },
-    { type: "v", x: 0.82 },
-  ],
-
-};
-
 
 interface Props {
   type: PartitionType;
@@ -77,7 +11,7 @@ interface Props {
   openingWidth: number;
   sashWidth: number;
   sashHeight: number;
-  glassId: string;
+  glassName: string;
   profileId: string;
   modelId: string;
   openings: string[];
@@ -85,22 +19,20 @@ interface Props {
 }
 
 /** Минимальная тонировка стекла (поверх фоновой фотографии) */
-function glassTint(glassId: string): {
+function glassTint(glassName: string): {
   color: string;
   opacity: number;
   /** базовая прозрачность даже у "прозрачного" стекла, чтобы был визуальный отклик */
   min?: number;
 } {
-  const g = GLASSES.find((x) => x.id === glassId);
-  const n = (g?.name ?? "").toLowerCase();
+  const n = glassName.toLowerCase();
   if (n.includes("зеркало")) return { color: "#cdd6dc", opacity: 0.82 };
   if (n.includes("мору")) return { color: "#e8edec", opacity: 0.62 };
   if (n.includes("кафедрал")) return { color: "#e1e7ea", opacity: 0.5 };
   if (n.includes("вижн")) return { color: "#d8e2e6", opacity: 0.45 };
   if (n.includes("сатинат")) return { color: "#f0f3f4", opacity: 0.68 };
   if (n.includes("дихроник")) return { color: "#b9d7e8", opacity: 0.32 };
-  if (n.includes("черное") || n.includes("чёрное"))
-    return { color: "#0e1112", opacity: 0.8 };
+  if (n.includes("черное") || n.includes("чёрное")) return { color: "#0e1112", opacity: 0.8 };
   if (n.includes("графит")) return { color: "#2c3035", opacity: 0.55 };
   if (n.includes("бронза")) return { color: "#8a5a25", opacity: 0.4 };
   if (n.includes("осветленное") || n.includes("осветлённое"))
@@ -139,7 +71,7 @@ export function PartitionProjection({
   openingWidth,
   sashWidth,
   sashHeight,
-  glassId,
+  glassName,
   profileId,
   modelId,
   openings,
@@ -158,13 +90,13 @@ export function PartitionProjection({
   const x0 = PAD_L;
   const y0 = PAD_T;
 
-  const tint = glassTint(glassId);
+  const tint = glassTint(glassName);
   const prof = profileLook(profileId);
   const mullions = MODEL_MULLIONS[modelId] ?? [];
   const frameT = Math.max(1.1, Math.min(2.4, drawH * 0.006));
   const mullT = Math.max(0.6, frameT * 0.4);
 
-  const uid = `proj-${modelId}-${profileId}-${glassId}`;
+  const uid = "proj-" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
 
   // Helper: профиль как многослойная "металлическая" рамка
   const drawProfileFrame = (sx: number, sy: number, w: number, h: number, key: string) => {
@@ -511,8 +443,6 @@ export function PartitionProjection({
                     </g>
                   );
                 })}
-
-
             </g>
           );
         })}
@@ -539,122 +469,123 @@ export function PartitionProjection({
         />
 
         {/* ===== РАЗМЕРНЫЕ ЛИНИИ ===== */}
-        {openingWidth > 0 && openingHeight > 0 && (() => {
-          const dimStroke = "var(--muted-foreground)";
-          const dimFill = "var(--muted-foreground)";
-          const tickW = 0.8;
-          const lineW = 0.5;
-          return (
-            <g fontFamily="ui-sans-serif, system-ui" fontSize="10">
+        {openingWidth > 0 &&
+          openingHeight > 0 &&
+          (() => {
+            const dimStroke = "var(--muted-foreground)";
+            const dimFill = "var(--muted-foreground)";
+            const tickW = 0.8;
+            const lineW = 0.5;
+            return (
+              <g fontFamily="ui-sans-serif, system-ui" fontSize="10">
+                {/* Высота (слева) */}
+                {/* Выносные линии от рамы */}
+                <line
+                  x1={x0 - 4}
+                  y1={y0}
+                  x2={x0 - 38}
+                  y2={y0}
+                  stroke={dimStroke}
+                  strokeWidth={lineW}
+                />
+                <line
+                  x1={x0 - 4}
+                  y1={y0 + drawH}
+                  x2={x0 - 38}
+                  y2={y0 + drawH}
+                  stroke={dimStroke}
+                  strokeWidth={lineW}
+                />
+                {/* Размерная линия */}
+                <line
+                  x1={x0 - 30}
+                  y1={y0}
+                  x2={x0 - 30}
+                  y2={y0 + drawH}
+                  stroke={dimStroke}
+                  strokeWidth={tickW}
+                />
+                {/* Засечки */}
+                <line
+                  x1={x0 - 34}
+                  y1={y0 - 4}
+                  x2={x0 - 26}
+                  y2={y0 + 4}
+                  stroke={dimStroke}
+                  strokeWidth={tickW}
+                />
+                <line
+                  x1={x0 - 34}
+                  y1={y0 + drawH - 4}
+                  x2={x0 - 26}
+                  y2={y0 + drawH + 4}
+                  stroke={dimStroke}
+                  strokeWidth={tickW}
+                />
+                <text
+                  x={x0 - 42}
+                  y={y0 + drawH / 2}
+                  textAnchor="middle"
+                  fontWeight={500}
+                  fill={dimFill}
+                  transform={`rotate(-90 ${x0 - 42} ${y0 + drawH / 2})`}
+                >
+                  {formatMm(sashHeight)}
+                </text>
 
-              {/* Высота (слева) */}
-              {/* Выносные линии от рамы */}
-              <line
-                x1={x0 - 4}
-                y1={y0}
-                x2={x0 - 38}
-                y2={y0}
-                stroke={dimStroke}
-                strokeWidth={lineW}
-              />
-              <line
-                x1={x0 - 4}
-                y1={y0 + drawH}
-                x2={x0 - 38}
-                y2={y0 + drawH}
-                stroke={dimStroke}
-                strokeWidth={lineW}
-              />
-              {/* Размерная линия */}
-              <line
-                x1={x0 - 30}
-                y1={y0}
-                x2={x0 - 30}
-                y2={y0 + drawH}
-                stroke={dimStroke}
-                strokeWidth={tickW}
-              />
-              {/* Засечки */}
-              <line
-                x1={x0 - 34}
-                y1={y0 - 4}
-                x2={x0 - 26}
-                y2={y0 + 4}
-                stroke={dimStroke}
-                strokeWidth={tickW}
-              />
-              <line
-                x1={x0 - 34}
-                y1={y0 + drawH - 4}
-                x2={x0 - 26}
-                y2={y0 + drawH + 4}
-                stroke={dimStroke}
-                strokeWidth={tickW}
-              />
-              <text
-                x={x0 - 42}
-                y={y0 + drawH / 2}
-                textAnchor="middle"
-                fontWeight={500}
-                fill={dimFill}
-                transform={`rotate(-90 ${x0 - 42} ${y0 + drawH / 2})`}
-              >
-                {formatMm(sashHeight)}
-              </text>
-
-              {/* Ширина (низ) */}
-              <line
-                x1={x0}
-                y1={y0 + drawH + 26}
-                x2={x0}
-                y2={y0 + drawH + 46}
-                stroke={dimStroke}
-                strokeWidth={lineW}
-              />
-              <line
-                x1={x0 + sashPxW}
-                y1={y0 + drawH + 26}
-                x2={x0 + sashPxW}
-                y2={y0 + drawH + 46}
-                stroke={dimStroke}
-                strokeWidth={lineW}
-              />
-              <line
-                x1={x0}
-                y1={y0 + drawH + 36}
-                x2={x0 + sashPxW}
-                y2={y0 + drawH + 36}
-                stroke={dimStroke}
-                strokeWidth={tickW}
-              />
-              <line
-                x1={x0 - 4}
-                y1={y0 + drawH + 32}
-                x2={x0 + 4}
-                y2={y0 + drawH + 40}
-                stroke={dimStroke}
-                strokeWidth={tickW}
-              />
-              <line
-                x1={x0 + sashPxW - 4}
-                y1={y0 + drawH + 32}
-                x2={x0 + sashPxW + 4}
-                y2={y0 + drawH + 40}
-                stroke={dimStroke}
-                strokeWidth={tickW}
-              />
-              <text
-                x={x0 + drawW / 2}
-                y={y0 + drawH + 56}
-                textAnchor="middle"
-                fontWeight={500}
-                fill={dimFill}
-              >
-                Створка: {formatMm(sashWidth)} × {formatMm(sashHeight)} мм
-              </text>
-            </g>
-          );
-        })()}
+                {/* Ширина (низ) */}
+                <line
+                  x1={x0}
+                  y1={y0 + drawH + 26}
+                  x2={x0}
+                  y2={y0 + drawH + 46}
+                  stroke={dimStroke}
+                  strokeWidth={lineW}
+                />
+                <line
+                  x1={x0 + sashPxW}
+                  y1={y0 + drawH + 26}
+                  x2={x0 + sashPxW}
+                  y2={y0 + drawH + 46}
+                  stroke={dimStroke}
+                  strokeWidth={lineW}
+                />
+                <line
+                  x1={x0}
+                  y1={y0 + drawH + 36}
+                  x2={x0 + sashPxW}
+                  y2={y0 + drawH + 36}
+                  stroke={dimStroke}
+                  strokeWidth={tickW}
+                />
+                <line
+                  x1={x0 - 4}
+                  y1={y0 + drawH + 32}
+                  x2={x0 + 4}
+                  y2={y0 + drawH + 40}
+                  stroke={dimStroke}
+                  strokeWidth={tickW}
+                />
+                <line
+                  x1={x0 + sashPxW - 4}
+                  y1={y0 + drawH + 32}
+                  x2={x0 + sashPxW + 4}
+                  y2={y0 + drawH + 40}
+                  stroke={dimStroke}
+                  strokeWidth={tickW}
+                />
+                <text
+                  x={x0 + drawW / 2}
+                  y={y0 + drawH + 56}
+                  textAnchor="middle"
+                  fontWeight={500}
+                  fill={dimFill}
+                >
+                  Створка: {formatMm(sashWidth)} × {formatMm(sashHeight)} мм
+                </text>
+              </g>
+            );
+          })()}
       </svg>
     </div>
   );

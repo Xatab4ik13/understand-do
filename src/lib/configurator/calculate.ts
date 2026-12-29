@@ -54,6 +54,12 @@ export function calculate(
   const sashWidth = type.sashWidthFormula(s.openingWidth);
   const sqmPerSash = (sashHeight / 1000) * (sashWidth / 1000);
   const totalSqm = sqmPerSash * type.sashCount;
+  const glass = pricing.glassCatalog.find((item) => item.id === s.glassId);
+  if (!glass?.active || !Object.hasOwn(pricing.glassPrices, s.glassId)) {
+    errors.push("Стекло недоступно. Выберите другое стекло.");
+  } else if (glass.maxHeight !== undefined && sashHeight > glass.maxHeight) {
+    errors.push(`Для выбранного стекла высота створки не должна превышать ${glass.maxHeight} мм`);
+  }
 
   // Ограничения размеров
   let isNonStandard = false;
@@ -64,7 +70,7 @@ export function calculate(
     if (!widthInStd || !heightInStd) {
       isNonStandard = true;
       warnings.push(
-        `Нестандартный размер створки (${formatMm(sashHeight)}×${formatMm(sashWidth)} мм). Наценка +${Math.round(pricing.nonStandardMarkup * 100)}% к стоимости стекла.`,
+        `Нестандартный размер створки (${formatMm(sashHeight)}×${formatMm(sashWidth)} мм). Наценка +${(pricing.nonStandardMarkup * 100).toLocaleString("ru-RU")}% к стоимости стекла.`,
       );
     }
     if (sashWidth > NONSTANDARD_SASH.maxWidth || sashHeight > NONSTANDARD_SASH.maxHeight) {

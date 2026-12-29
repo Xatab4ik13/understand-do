@@ -1,19 +1,21 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { createDealer, deleteDealer, editDealer } from "@/lib/api/admin.functions";
+import { Download } from "lucide-react";
+import { createDealer, deleteDealer, editDealer, getAdminView } from "@/lib/api/admin.functions";
+import type { DealerIdentity } from "@/lib/dealerIdentity";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-type Dealer = { id: string; login: string; name: string; enabled: boolean };
+type Dealer = DealerIdentity & { enabled: boolean };
 
 export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
   const [login, setLogin] = useState("");
   const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [resetId, setResetId] = useState<string | null>(null);
-  const [newPassword, setNewPassword] = useState("");
+  const [editing, setEditing] = useState<{ id: string; field: "password" | "email" } | null>(null);
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-view"] });
   const create = useMutation({
@@ -21,6 +23,7 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
     onSuccess: async () => {
       setLogin("");
       setName("");
+      setEmail("");
       setPassword("");
       await refresh();
     },
@@ -28,40 +31,91 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
   const edit = useMutation({
     mutationFn: useServerFn(editDealer),
     onSuccess: async () => {
-      setResetId(null);
-      setNewPassword("");
+      setEditing(null);
       await refresh();
     },
   });
   const remove = useMutation({ mutationFn: useServerFn(deleteDealer), onSuccess: refresh });
-  const error = create.error || edit.error || remove.error;
+  const download = useMutation({
+    mutationFn: async () => {
+      // Refresh the owner view so changes from other administrators are included.
+      const [view, { downloadDealers }] = await Promise.all([
+        qc.fetchQuery({ queryKey: ["admin-view"], queryFn: () => getAdminView(), staleTime: 0 }),
+        import("@/lib/dealerExport"),
+      ]);
+      if (view.user?.role !== "owner" || !view.dealers.length) {
+        throw new Error("Список дилеров недоступен");
+      }
+      downloadDealers(view.dealers);
+    },
+  });
+  const busy = create.isPending || edit.isPending || remove.isPending || download.isPending;
+  const missingEmails = dealers.filter((dealer) => !dealer.email).length;
 
   return (
     <section className="rounded-2xl border border-border bg-card p-5 md:p-7">
-      <h2 className="text-xl font-semibold">Дилеры</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-semibold">Дилеры</h2>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy || dealers.length === 0}
+          onClick={() => download.mutate()}
+        >
+          <Download aria-hidden="true" />
+          {download.isPending ? "Готовим файл…" : "Скачать Excel"}
+        </Button>
+      </div>
       <p className="mt-2 text-sm text-muted-foreground">
-        Дилер входит на сайте через «Для дилеров» по своему логину и паролю и видит дилерские цены.
+        В Excel попадут названия, электронная почта и статус доступа всех дилеров.
       </p>
+      {missingEmails > 0 && (
+        <p className="mt-1 text-sm text-muted-foreground">
+          Без почты — {missingEmails}. В файле эти ячейки останутся пустыми.
+        </p>
+      )}
+      {download.isError && (
+        <p role="alert" className="mt-2 text-sm text-destructive">
+          Не удалось скачать список. Обновите страницу и попробуйте ещё раз.
+        </p>
+      )}
       <div className="my-6 divide-y divide-border">
         {dealers.length === 0 && (
           <p className="py-4 text-sm text-muted-foreground">Дилеров пока нет</p>
         )}
         {dealers.map((d) => (
           <div key={d.id} className="py-4">
-            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4">
+            <div className="grid items-center gap-3 xl:grid-cols-[minmax(0,1fr)_auto]">
               <div className="min-w-0">
-                <p className="break-words font-medium">{d.name}</p>
-                <p className="break-words text-sm text-muted-foreground">
+                <p className="wrap-anywhere font-medium">{d.name}</p>
+                <p className="wrap-anywhere text-sm text-muted-foreground">
                   {d.login} · {d.enabled ? "Доступ открыт" : "Доступ закрыт"}
                 </p>
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sm">
+                  <span className="min-w-0 break-all text-muted-foreground">
+                    {d.email || "Почта не указана"}
+                  </span>
+                  <button
+                    type="button"
+                    className="cursor-pointer underline underline-offset-4 disabled:opacity-50"
+                    disabled={busy}
+                    onClick={() => {
+                      edit.reset();
+                      setEditing({ id: d.id, field: "email" });
+                    }}
+                  >
+                    {d.email ? "Изменить почту" : "Указать почту"}
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap justify-end gap-2">
+              <div className="flex flex-wrap gap-2 xl:justify-end">
                 <Button
                   variant="outline"
                   size="sm"
+                  disabled={busy}
                   onClick={() => {
-                    setResetId(resetId === d.id ? null : d.id);
-                    setNewPassword("");
+                    edit.reset();
+                    setEditing({ id: d.id, field: "password" });
                   }}
                 >
                   Сменить пароль
@@ -69,7 +123,7 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={edit.isPending}
+                  disabled={busy}
                   onClick={() => edit.mutate({ data: { id: d.id, enabled: !d.enabled } })}
                 >
                   {d.enabled ? "Закрыть доступ" : "Открыть доступ"}
@@ -77,36 +131,74 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
                 <Button
                   variant="outline"
                   size="sm"
-                  disabled={remove.isPending}
+                  disabled={busy}
                   onClick={() => {
-                    if (confirm(`Удалить дилера «${d.name}»?`)) remove.mutate({ data: { id: d.id } });
+                    if (confirm(`Удалить дилера «${d.name}»?`))
+                      remove.mutate({ data: { id: d.id } });
                   }}
                 >
                   Удалить
                 </Button>
               </div>
             </div>
-            {resetId === d.id && (
+            {editing?.id === d.id && (
               <form
+                key={editing.field}
                 className="mt-3 flex flex-col gap-2 sm:flex-row"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  edit.mutate({ data: { id: d.id, password: newPassword } });
+                  const value = String(new FormData(e.currentTarget).get(editing.field) ?? "");
+                  const patch =
+                    editing.field === "email" ? { email: value.trim() } : { password: value };
+                  edit.mutate({ data: { id: d.id, ...patch } });
                 }}
               >
-                <Input
-                  aria-label="Новый пароль дилера"
-                  type="password"
-                  placeholder="Новый пароль (от 8 символов)"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  required
-                  minLength={8}
-                  maxLength={200}
-                  autoComplete="new-password"
-                />
-                <Button disabled={edit.isPending}>Сохранить пароль</Button>
+                {editing.field === "email" ? (
+                  <Input
+                    aria-label="Электронная почта дилера"
+                    name="email"
+                    type="email"
+                    defaultValue={d.email}
+                    placeholder="dealer@example.org"
+                    maxLength={254}
+                    autoComplete="off"
+                    autoFocus
+                  />
+                ) : (
+                  <Input
+                    aria-label="Новый пароль дилера"
+                    name="password"
+                    type="password"
+                    placeholder="Новый пароль (от 8 символов)"
+                    required
+                    minLength={8}
+                    maxLength={200}
+                    autoComplete="new-password"
+                    autoFocus
+                  />
+                )}
+                <Button disabled={busy}>
+                  {editing.field === "email" ? "Сохранить почту" : "Сохранить пароль"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => setEditing(null)}
+                >
+                  Отмена
+                </Button>
               </form>
+            )}
+            {edit.isError && edit.variables.data.id === d.id && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {edit.error.message}
+              </p>
+            )}
+            {remove.isError && remove.variables.data.id === d.id && (
+              <p role="alert" className="mt-2 text-sm text-destructive">
+                {remove.error.message}
+              </p>
             )}
           </div>
         ))}
@@ -114,9 +206,9 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          create.mutate({ data: { login, name, password } });
+          create.mutate({ data: { login, name, password, email: email.trim() || undefined } });
         }}
-        className="grid gap-4 sm:grid-cols-3"
+        className="grid gap-4 sm:grid-cols-2"
       >
         <div>
           <Label htmlFor="new-dealer-name">Название дилера</Label>
@@ -144,6 +236,22 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
           />
         </div>
         <div>
+          <Label htmlFor="new-dealer-email">Электронная почта</Label>
+          <Input
+            id="new-dealer-email"
+            type="email"
+            className="mt-2"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            maxLength={254}
+            autoComplete="off"
+            aria-describedby="new-dealer-email-hint"
+          />
+          <p id="new-dealer-email-hint" className="mt-2 text-xs text-muted-foreground">
+            Поле необязательное. Если в качестве логина указан адрес почты, используем его.
+          </p>
+        </div>
+        <div>
           <Label htmlFor="new-dealer-password">Пароль (от 8 символов)</Label>
           <Input
             id="new-dealer-password"
@@ -157,15 +265,13 @@ export function DealerAccounts({ dealers }: { dealers: Dealer[] }) {
             autoComplete="new-password"
           />
         </div>
-        <div className="sm:col-span-3">
-          {error && (
+        <div className="sm:col-span-2">
+          {create.error && (
             <p role="alert" className="mb-3 text-sm text-destructive">
-              {error.message}
+              {create.error.message}
             </p>
           )}
-          <Button disabled={create.isPending}>
-            {create.isPending ? "Добавляем…" : "Добавить дилера"}
-          </Button>
+          <Button disabled={busy}>{create.isPending ? "Добавляем…" : "Добавить дилера"}</Button>
           {create.isSuccess && (
             <p role="status" className="mt-3 text-sm">
               Дилер добавлен
