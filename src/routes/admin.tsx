@@ -2,9 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { queryOptions, useMutation, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
-import { adminLogin, adminLogout, getAdminView } from "@/lib/api/admin.functions";
+import { adminLogin, adminLogout, getAdminView, updatePocket } from "@/lib/api/admin.functions";
 import { SiteHeader } from "@/components/SiteHeader";
 import { LoginPasswordInput } from "@/components/LoginPasswordInput";
+import { PocketEditor } from "@/components/admin/PocketEditor";
 import { PricingEditor } from "@/components/admin/PricingEditor";
 import { AdminAccounts } from "@/components/admin/AdminAccounts";
 import { DealerAccounts } from "@/components/admin/DealerAccounts";
@@ -25,6 +26,7 @@ const adminQuery = () =>
   });
 const SECTIONS = [
   { id: "prices", label: "Цены" },
+  { id: "pocket", label: "Система Пенал" },
   { id: "technical", label: "Техническая информация" },
   { id: "profiles", label: "Алюминиевый профиль" },
   { id: "company", label: "О компании" },
@@ -73,6 +75,16 @@ function AdminPage() {
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
   const qc = useQueryClient();
+  const savePocket = useMutation({
+    mutationFn: (request: Parameters<typeof updatePocket>[0]) => updatePocket(request),
+    onSuccess: async (response) => {
+      if (response.ok)
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["admin-view"] }),
+          qc.invalidateQueries({ queryKey: ["public-pricing"] }),
+        ]);
+    },
+  });
   const signin = useMutation<
     { ok: boolean; error: string | null },
     Error,
@@ -195,6 +207,22 @@ function AdminPage() {
               <div className="min-w-0">
                 {active === "prices" && (
                   <PricingEditor initial={data.pricing} revision={data.revision} />
+                )}
+                {active === "pocket" && data.pocket && (
+                  <PocketEditor
+                    key={data.pocketRevision}
+                    settings={data.pocket}
+                    pricing={data.pricing}
+                    onSave={(settings) =>
+                      savePocket.mutate({ data: { settings, revision: data.pocketRevision } })
+                    }
+                    pending={savePocket.isPending}
+                    success={savePocket.data?.ok}
+                    error={
+                      savePocket.error?.message ||
+                      (savePocket.data && !savePocket.data.ok ? savePocket.data.error : undefined)
+                    }
+                  />
                 )}
                 {active === "technical" && <TechnicalEditor />}
                 {active === "profiles" && <ProfilesEditor />}

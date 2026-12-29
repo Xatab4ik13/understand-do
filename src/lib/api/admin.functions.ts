@@ -1,8 +1,17 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { pocketSettingsSchema } from "../configurator/pocket";
 import { pricingSchema } from "../configurator/pricingConfig";
 import { technicalContentSchema } from "../technicalContent";
 import { profilesContentSchema } from "../profilesContent";
+
+export const updatePocket = createServerFn({ method: "POST" })
+  .validator(
+    z.object({ settings: pocketSettingsSchema, revision: z.number().int().nonnegative() }).strict(),
+  )
+  .handler(async ({ data }) =>
+    (await import("./admin.server")).savePocket(data.settings, data.revision),
+  );
 
 export const getAdminView = createServerFn({ method: "GET" }).handler(async () =>
   (await import("./admin.server")).adminView(),

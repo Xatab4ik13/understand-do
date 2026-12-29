@@ -200,7 +200,7 @@ function ConfiguratorPage() {
           <img src={logoUrl} alt="Логотип Brand Alum" className="h-[74%] w-auto" />
           <div className="min-w-0 flex-1">
             <Link
-              to="/"
+              to="/partitions"
               className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               <ArrowLeft className="h-4 w-4" /> К выбору типа

@@ -11,10 +11,16 @@ const ink = "#20282c",
   muted = "#526167",
   rule = "#dde3e5";
 
-function projection(doc: jsPDF, q: DealerQuote, s: Selections) {
+export function projection(
+  doc: jsPDF,
+  q: { sashWidth: number; sashHeight: number; sashes: { opening: string }[] },
+  s: Pick<Selections, "profileId" | "modelId" | "handlePositions">,
+  centerX = 241,
+  maxWidth = 350,
+) {
   const count = q.sashes.length;
   const { drawH, drawW, sashPxW } = projectionGeometry(q.sashWidth, q.sashHeight, count);
-  const scale = Math.min(350 / drawW, 155 / drawH);
+  const scale = Math.min(maxWidth / drawW, 155 / drawH);
   const h = drawH * scale,
     w = sashPxW * scale;
   const top = 197 - h / 2;
@@ -26,7 +32,7 @@ function projection(doc: jsPDF, q: DealerQuote, s: Selections) {
       >
     )[s.profileId] ?? ink;
   q.sashes.forEach(({ opening }, index) => {
-    const x = 241 - (w * count) / 2 + index * w;
+    const x = centerX - (w * count) / 2 + index * w;
     const right = x + w;
     doc.setDrawColor(stroke).setFillColor("#e2ecef").setLineWidth(1.6);
     doc.rect(x, top, w, h, "FD");
@@ -64,7 +70,7 @@ function projection(doc: jsPDF, q: DealerQuote, s: Selections) {
   });
 }
 
-export async function makeOrderPdf(q: DealerQuote, s: Selections) {
+export function createEstimatePdf() {
   const doc = new jsPDF({ unit: "pt", format: "a4", compress: true, putOnlyUsedFonts: true });
   doc.addFileToVFS("DejaVuSans.ttf", font.split(",")[1]);
   doc.addFont("DejaVuSans.ttf", "DejaVu", "normal");
@@ -89,25 +95,36 @@ export async function makeOrderPdf(q: DealerQuote, s: Selections) {
     "right",
   );
   text("Предварительный расчёт", 36, 69, 20);
+  return { doc, text, line };
+}
+
+export async function localPicture(
+  doc: jsPDF,
+  path: string,
+  cx: number,
+  cy: number,
+  width: number,
+  height: number,
+) {
+  // Use only the paths selected by the server from the local catalog.
+  const bytes = await readFile(join(process.cwd(), "public", path)).catch(() =>
+    readFile(join(process.cwd(), ".output", "public", path)),
+  );
+  const props = doc.getImageProperties(bytes);
+  const scale = Math.min(width / props.width, height / props.height);
+  const w = scale * props.width,
+    h = scale * props.height;
+  doc.addImage(bytes, "WEBP", cx - w / 2, cy - h / 2, w, h);
+}
+
+export async function makeOrderPdf(q: DealerQuote, s: Selections) {
+  const { doc, text, line } = createEstimatePdf();
   text(q.title, 36, 91, 11, muted);
 
   doc.setFillColor("#f5f7f8").roundedRect(36, 104, 410, 201, 6, 6, "F");
   projection(doc, q, s);
   text("Проекция перегородки", 241, 294, 9, muted, "center");
-  // This path comes only from PARTITION_MODELS. Support both the checkout and the Node build.
-  const bytes = await readFile(join(process.cwd(), "public", q.model.image)).catch(() =>
-    readFile(join(process.cwd(), ".output", "public", q.model.image)),
-  );
-  const props = doc.getImageProperties(bytes);
-  const scale = Math.min(84 / props.width, 168 / props.height);
-  doc.addImage(
-    bytes,
-    "WEBP",
-    503 - (props.width * scale) / 2,
-    196 - (props.height * scale) / 2,
-    props.width * scale,
-    props.height * scale,
-  );
+  await localPicture(doc, q.model.image, 503, 196, 84, 168);
   text(q.model.code, 503, 294, 9, muted, "center");
 
   let y = 326;

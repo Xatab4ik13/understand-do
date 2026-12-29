@@ -1,3 +1,4 @@
+import type { PocketOrder } from "@/lib/configurator/pocketQuote";
 import { useState } from "react";
 import {
   Dialog,
@@ -16,7 +17,9 @@ import { toast } from "sonner";
 export function ContactRequestDialog({
   open,
   onOpenChange,
+  pocket,
 }: {
+  pocket?: PocketOrder;
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
@@ -29,14 +32,13 @@ export function ContactRequestDialog({
     website: "",
   });
 
-  const reset = () =>
-    setForm({ name: "", phone: "", email: "", message: "", website: "" });
+  const reset = () => setForm({ name: "", phone: "", email: "", message: "", website: "" });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await submitContactRequest({ data: { ...form } });
+      await submitContactRequest({ data: { ...form, ...(pocket ? { pocket } : {}) } });
       toast.success("Заявка отправлена. Мы свяжемся с вами.");
       reset();
       onOpenChange(false);
@@ -48,7 +50,6 @@ export function ContactRequestDialog({
       setLoading(false);
     }
   };
-
 
   return (
     <Dialog

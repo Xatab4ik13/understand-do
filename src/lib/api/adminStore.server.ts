@@ -1,3 +1,4 @@
+import { DEFAULT_POCKET, pocketSettingsSchema } from "../configurator/pocket";
 import { companyContentSchema } from "../companyContent";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -34,6 +35,8 @@ const stateSchema = z.object({
     .default([]),
   roles: z.record(z.enum(["owner", "editor"])),
   pricing: storedPricingSchema,
+  pocket: pocketSettingsSchema.default(DEFAULT_POCKET),
+  pocketRevision: z.number().int().nonnegative().default(0),
   company: companyContentSchema.optional(),
   companyRevision: z.number().int().nonnegative().default(0),
   technical: technicalContentSchema.optional(),
@@ -63,6 +66,8 @@ export async function readState(): Promise<AdminState> {
       roles: {},
       pricing: structuredClone(DEFAULT_PRICING),
       revision: 0,
+      pocket: structuredClone(DEFAULT_POCKET),
+      pocketRevision: 0,
       companyRevision: 0,
       technicalRevision: 0,
       profilesRevision: 0,

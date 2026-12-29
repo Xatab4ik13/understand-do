@@ -1,3 +1,4 @@
+import { pocketOrderSchema, pocketSummary } from "../configurator/pocketQuote";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { z } from "zod";
@@ -41,6 +42,7 @@ const contactRequestSchema = z.object({
   phone: z.string().trim().regex(phoneRe, "Некорректный телефон").max(30),
   email: z.string().trim().email("Некорректный email").max(200).optional().or(z.literal("")),
   message: z.string().trim().max(2000).optional().or(z.literal("")),
+  pocket: pocketOrderSchema.optional(),
   summary: z.string().max(8000).optional().or(z.literal("")),
   website: z.string().max(0).optional().or(z.literal("")),
 });
@@ -113,6 +115,12 @@ export const submitContactRequest = createServerFn({ method: "POST" })
       const { getTransporter, getFrom, getRecipient } = await import("./mailer.server");
       const transporter = getTransporter();
 
+      if (data.pocket) {
+        const { preparePocket } = await import("./pocketOrder.server");
+        const prepared = await preparePocket(data.pocket, false);
+        if (!prepared.ok) throw new Error(prepared.error);
+        data.summary = pocketSummary(prepared.quote);
+      }
       const subject = `Brand Alum — заявка на расчёт от ${data.name}`;
       const rows: [string, string][] = [
         ["Имя", data.name],

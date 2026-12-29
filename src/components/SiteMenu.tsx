@@ -54,8 +54,16 @@ export function SiteMenu({ isDealer, onDealerLogin, onDealerRequest, onLogout }:
 
       <div
         role="menu"
-        className={`absolute right-0 top-full z-50 mt-3 w-[min(20rem,calc(100vw-2.5rem))] origin-top-right rounded-2xl border border-border/60 bg-background/95 p-2 shadow-[0_24px_60px_color-mix(in_oklab,var(--foreground)_14%,transparent)] backdrop-blur-xl transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity ${open ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"}`}
+        inert={!open}
+        className={`absolute right-0 top-full z-50 mt-3 max-h-[calc(100dvh-6rem)] w-[min(20rem,calc(100vw-2.5rem))] overflow-y-auto origin-top-right rounded-2xl border border-border/60 bg-background/95 p-2 shadow-[0_24px_60px_color-mix(in_oklab,var(--foreground)_14%,transparent)] backdrop-blur-xl transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity ${open ? "pointer-events-auto scale-100 opacity-100" : "pointer-events-none scale-95 opacity-0"}`}
       >
+        <Link to="/penal" onClick={close} className={itemCls}>
+          Система Пенал
+        </Link>
+        <Link to="/partitions" onClick={close} className={itemCls}>
+          Раздвижные перегородки
+        </Link>
+        <div className="my-2 h-px bg-border/70" />
         <Link to="/products/brendors" onClick={close} className={itemCls}>
           Наша продукция
         </Link>

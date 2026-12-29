@@ -14,6 +14,8 @@ import { Route as AboutRouteImport } from './routes/about'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as ContactsRouteImport } from './routes/contacts'
 import { Route as GlassRouteImport } from './routes/glass'
+import { Route as PartitionsRouteImport } from './routes/partitions'
+import { Route as PenalRouteImport } from './routes/penal'
 import { Route as TechnicalInfoRouteImport } from './routes/technical-info'
 import { Route as ConfiguratorTypeIdRouteImport } from './routes/configurator.$typeId'
 import { Route as ProductsBrendorsRouteImport } from './routes/products.brendors'
@@ -46,6 +48,16 @@ const ContactsRoute = ContactsRouteImport.update({
 const GlassRoute = GlassRouteImport.update({
   id: '/glass',
   path: '/glass',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PartitionsRoute = PartitionsRouteImport.update({
+  id: '/partitions',
+  path: '/partitions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PenalRoute = PenalRouteImport.update({
+  id: '/penal',
+  path: '/penal',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TechnicalInfoRoute = TechnicalInfoRouteImport.update({
@@ -95,6 +107,8 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRoute
   '/contacts': typeof ContactsRoute
   '/glass': typeof GlassRoute
+  '/partitions': typeof PartitionsRoute
+  '/penal': typeof PenalRoute
   '/technical-info': typeof TechnicalInfoRoute
   '/configurator/$typeId': typeof ConfiguratorTypeIdRoute
   '/products/brendors': typeof ProductsBrendorsRoute
@@ -110,6 +124,8 @@ export interface FileRoutesByTo {
   '/admin': typeof AdminRoute
   '/contacts': typeof ContactsRoute
   '/glass': typeof GlassRoute
+  '/partitions': typeof PartitionsRoute
+  '/penal': typeof PenalRoute
   '/technical-info': typeof TechnicalInfoRoute
   '/configurator/$typeId': typeof ConfiguratorTypeIdRoute
   '/products/brendors': typeof ProductsBrendorsRoute
@@ -126,6 +142,8 @@ export interface FileRoutesById {
   '/admin': typeof AdminRoute
   '/contacts': typeof ContactsRoute
   '/glass': typeof GlassRoute
+  '/partitions': typeof PartitionsRoute
+  '/penal': typeof PenalRoute
   '/technical-info': typeof TechnicalInfoRoute
   '/configurator/$typeId': typeof ConfiguratorTypeIdRoute
   '/products/brendors': typeof ProductsBrendorsRoute
@@ -143,6 +161,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/contacts'
     | '/glass'
+    | '/partitions'
+    | '/penal'
     | '/technical-info'
     | '/configurator/$typeId'
     | '/products/brendors'
@@ -158,6 +178,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/contacts'
     | '/glass'
+    | '/partitions'
+    | '/penal'
     | '/technical-info'
     | '/configurator/$typeId'
     | '/products/brendors'
@@ -173,6 +195,8 @@ export interface FileRouteTypes {
     | '/admin'
     | '/contacts'
     | '/glass'
+    | '/partitions'
+    | '/penal'
     | '/technical-info'
     | '/configurator/$typeId'
     | '/products/brendors'
@@ -189,6 +213,8 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRoute
   ContactsRoute: typeof ContactsRoute
   GlassRoute: typeof GlassRoute
+  PartitionsRoute: typeof PartitionsRoute
+  PenalRoute: typeof PenalRoute
   TechnicalInfoRoute: typeof TechnicalInfoRoute
   ConfiguratorTypeIdRoute: typeof ConfiguratorTypeIdRoute
   ProductsBrendorsRoute: typeof ProductsBrendorsRoute
@@ -234,6 +260,20 @@ declare module '@tanstack/react-router' {
       path: '/glass'
       fullPath: '/glass'
       preLoaderRoute: typeof GlassRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/partitions': {
+      id: '/partitions'
+      path: '/partitions'
+      fullPath: '/partitions'
+      preLoaderRoute: typeof PartitionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/penal': {
+      id: '/penal'
+      path: '/penal'
+      fullPath: '/penal'
+      preLoaderRoute: typeof PenalRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/technical-info': {
@@ -301,6 +341,8 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRoute,
   ContactsRoute: ContactsRoute,
   GlassRoute: GlassRoute,
+  PartitionsRoute: PartitionsRoute,
+  PenalRoute: PenalRoute,
   TechnicalInfoRoute: TechnicalInfoRoute,
   ConfiguratorTypeIdRoute: ConfiguratorTypeIdRoute,
   ProductsBrendorsRoute: ProductsBrendorsRoute,

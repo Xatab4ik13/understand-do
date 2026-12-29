@@ -13,6 +13,7 @@ import { canManageAccounts, hashPassword, verifyPassword } from "./adminSecurity
 import { activeGlasses, validatePricing, type PricingConfig } from "../configurator/pricingConfig";
 import { calculate, type Selections } from "../configurator/calculate";
 import { PARTITION_TYPES } from "../configurator/types";
+import { type PocketSettings } from "../configurator/pocket";
 import { dealerIdentity } from "../dealerIdentity";
 import { PARTITION_MODELS } from "../configurator/models";
 
@@ -66,6 +67,8 @@ export async function adminView() {
       user: null,
       configured,
       pricing: null,
+      pocket: null,
+      pocketRevision: 0,
       revision: 0,
       updatedAt: null,
       accounts: [],
@@ -75,6 +78,8 @@ export async function adminView() {
     user,
     configured,
     pricing: state.pricing,
+    pocket: state.pocket,
+    pocketRevision: state.pocketRevision,
     revision: state.revision,
     updatedAt: state.updatedAt,
     accounts: canManageAccounts(user.role)
@@ -156,6 +161,21 @@ export function checkAllCalculations(pricing: PricingConfig) {
             throw new Error(`Формула не рассчитывает ${type.name}, ${model.code}, ${glass.name}`);
         }
 }
+export async function savePocket(settings: PocketSettings, revision: number) {
+  requireSameOrigin();
+  return updateState(async (state) => {
+    await requireAdmin(state);
+    if (revision !== state.pocketRevision)
+      return {
+        ok: false as const,
+        error: "Другой администратор уже изменил настройки пенала. Обновите страницу.",
+      };
+    state.pocket = settings;
+    state.pocketRevision++;
+    state.updatedAt = new Date().toISOString();
+    return { ok: true as const };
+  });
+}
 export async function savePricing(pricing: PricingConfig, revision: number) {
   requireSameOrigin();
   return updateState(async (state) => {
@@ -210,7 +230,12 @@ export async function setAdminEnabled(id: string, enabled: boolean) {
 export async function publicPricing() {
   setResponseHeader("Cache-Control", "no-store");
   const state = await readState();
-  return { pricing: state.pricing, revision: state.revision };
+  return {
+    pricing: state.pricing,
+    revision: state.revision,
+    pocket: state.pocket,
+    pocketRevision: state.pocketRevision,
+  };
 }
 export async function addDealer(input: {
   email?: string;
