@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { adminLogin, adminLogout, getAdminView } from "@/lib/api/admin.functions";
 import { SiteHeader } from "@/components/SiteHeader";
+import { LoginPasswordInput } from "@/components/LoginPasswordInput";
 import { PricingEditor } from "@/components/admin/PricingEditor";
 import { AdminAccounts } from "@/components/admin/AdminAccounts";
 import { DealerAccounts } from "@/components/admin/DealerAccounts";
@@ -147,15 +148,12 @@ function AdminPage() {
                   maxLength={100}
                 />
               </div>
-              <div>
+              <div className="space-y-2">
                 <Label htmlFor="admin-password">Пароль</Label>
-                <Input
+                <LoginPasswordInput
                   id="admin-password"
-                  className="mt-2"
-                  type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  autoComplete="current-password"
                   required
                   maxLength={200}
                 />

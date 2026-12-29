@@ -9,6 +9,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { LoginPasswordInput } from "@/components/LoginPasswordInput";
 import { dealerLogin } from "@/lib/api/dealer.functions";
 import { useInvalidateDealerMode } from "@/hooks/useDealerMode";
 import { toast } from "sonner";
@@ -68,10 +69,8 @@ export function DealerLoginDialog({
           </div>
           <div className="space-y-2">
             <Label htmlFor="dealer-password">Пароль</Label>
-            <Input
+            <LoginPasswordInput
               id="dealer-password"
-              type="password"
-              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               disabled={loading}
