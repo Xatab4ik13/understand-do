@@ -11,10 +11,8 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import logoAsset from "../assets/logo-icon.png.asset.json";
+import { logoUrl } from "@/lib/brand";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-
-const logoUrl = logoAsset.url;
 
 function NotFoundComponent() {
   return (

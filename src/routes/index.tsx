@@ -14,9 +14,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { useDealerMode, useInvalidateDealerMode } from "@/hooks/useDealerMode";
 import { dealerLogout } from "@/lib/api/dealer.functions";
-import logoAsset from "@/assets/logo-icon.png.asset.json";
-
-const logoUrl = logoAsset.url;
+import { logoUrl } from "@/lib/brand";
 
 export const Route = createFileRoute("/")({
   head: () => ({

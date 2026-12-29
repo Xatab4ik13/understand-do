@@ -7,7 +7,7 @@ import type { PartitionType, OpeningOption } from "@/lib/configurator/types";
 /**
  * Раскладка импостов (внутренних перемычек) для каждой модели ALP.
  * Координаты в долях створки: x ∈ [0..1] по ширине, y ∈ [0..1] по высоте.
- * Соответствует фото моделей в /src/assets/models.
+ * Соответствует фото моделей в public/img/models.
  */
 type Mullion =
   | { type: "h"; y: number; x1?: number; x2?: number }

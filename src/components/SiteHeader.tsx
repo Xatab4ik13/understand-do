@@ -1,13 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import logoAsset from "@/assets/logo-icon.png.asset.json";
+import { logoUrl } from "@/lib/brand";
 
 export function SiteHeader({ backTo = "/" }: { backTo?: string }) {
   return (
     <header className="glass-bar sticky top-0 z-40 border-b border-border/60 bg-background/85 backdrop-blur-xl">
       <div className="mx-auto flex h-20 max-w-6xl items-center justify-between gap-6 px-5 md:h-24 md:px-8">
         <Link to="/" className="flex h-full min-w-0 items-center gap-2.5 transition-opacity hover:opacity-70">
-          <img src={logoAsset.url} alt="Логотип Brand Alum" className="h-[78%] w-auto shrink-0" />
+          <img src={logoUrl} alt="Логотип Brand Alum" className="h-[78%] w-auto shrink-0" />
           <div className="flex flex-col justify-center">
             <div className="inline-flex flex-col">
               <span className="font-display text-2xl font-semibold uppercase leading-[0.82] text-foreground md:text-[2rem]">
