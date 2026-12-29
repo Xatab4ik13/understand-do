@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { companyContentSchema } from "../companyContent";
+import { companyUpdateSchema } from "../companyContent";
 
 export const getCompanyContent = createServerFn({ method: "GET" }).handler(async () =>
   (await import("./company.server")).companyContent(),
@@ -17,7 +17,7 @@ export const companyQuery = () =>
 
 export const updateCompanyContent = createServerFn({ method: "POST" })
   .validator(
-    z.object({ content: companyContentSchema, revision: z.number().int().nonnegative() }).strict(),
+    z.object({ content: companyUpdateSchema, revision: z.number().int().nonnegative() }).strict(),
   )
   .handler(async ({ data }) =>
     (await import("./company.server")).saveCompany(data.content, data.revision),

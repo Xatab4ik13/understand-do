@@ -7,10 +7,13 @@ import {
   uploadCompanyPhoto,
 } from "@/lib/api/company.functions";
 import {
-  companyContentSchema,
+  companyUpdateSchema,
+  DEFAULT_CUSTOM_PROJECT,
+  DEFAULT_PROJECT_IMAGE,
   MAX_COMPANY_PHOTOS,
   type CompanyContent,
   type CompanySnapshot,
+  type CustomProjectContent,
 } from "@/lib/companyContent";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +36,7 @@ export function CompanyEditor() {
   // Keep the revision the editor started from, even if the public query is refreshed.
   const [draft, setDraft] = useState<CompanySnapshot | null>(null);
   const [notice, setNotice] = useState("");
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState<"gallery" | "card" | null>(null);
   const upload = useServerFn(uploadCompanyPhoto);
   const save = useMutation<CompanySnapshot, Error, { data: CompanySnapshot }>({
     mutationFn: useServerFn(updateCompanyContent),
@@ -51,21 +54,26 @@ export function CompanyEditor() {
     );
   const current = draft ?? data;
   const { content, revision } = current;
-  const busy = save.isPending || uploading;
+  const busy = save.isPending || uploading !== null;
+  const card = content.customProject;
   const dirty = !!draft && JSON.stringify(content) !== JSON.stringify(data.content);
   function edit(patch: Partial<CompanyContent>) {
     setNotice("");
     save.reset();
     setDraft({ content: { ...content, ...patch }, revision });
   }
-  async function addPhotos(files: File[]) {
+  function editCard(patch: Partial<CustomProjectContent>) {
+    edit({ customProject: { ...card, ...patch } });
+  }
+  async function addPhotos(files: File[], target: "gallery" | "card" = "gallery") {
     if (!files.length) return;
-    if (content.photos.length + files.length > MAX_COMPANY_PHOTOS) {
+    if (target === "gallery" && content.photos.length + files.length > MAX_COMPANY_PHOTOS) {
       setNotice("Выберите меньше фотографий. Всего можно добавить до " + MAX_COMPANY_PHOTOS + ".");
       return;
     }
-    setUploading(true);
+    setUploading(target);
     setNotice("");
+    save.reset();
     const photos = [...content.photos];
     try {
       for (const file of files) {
@@ -73,13 +81,17 @@ export function CompanyEditor() {
         const form = new FormData();
         form.append("file", file);
         const { src } = await upload({ data: form });
+        if (target === "card") {
+          editCard({ image: src });
+          return;
+        }
         photos.push({ src, alt: "" });
         edit({ photos: [...photos] });
       }
     } catch (err) {
       setNotice(err instanceof Error ? err.message : "Не удалось загрузить фото");
     } finally {
-      setUploading(false);
+      setUploading(null);
     }
   }
 
@@ -89,7 +101,7 @@ export function CompanyEditor() {
       onSubmit={(event) => {
         event.preventDefault();
         if (!dirty || busy) return;
-        const parsed = companyContentSchema.safeParse(content);
+        const parsed = companyUpdateSchema.safeParse(content);
         if (!parsed.success) {
           setNotice(parsed.error.issues[0].message);
           return;
@@ -177,7 +189,7 @@ export function CompanyEditor() {
         </div>
         {content.photos.length < MAX_COMPANY_PHOTOS && (
           <label className="mt-2 inline-flex h-11 cursor-pointer items-center rounded-full border border-input px-4 text-sm font-medium hover:bg-muted focus-within:ring-2">
-            {uploading ? "Загружаем…" : "Добавить фото"}
+            {uploading === "gallery" ? "Загружаем…" : "Добавить фото"}
             <input
               id="company-photos"
               type="file"
@@ -192,6 +204,102 @@ export function CompanyEditor() {
             />
           </label>
         )}
+      </fieldset>
+      <fieldset
+        disabled={busy}
+        className="mt-8 min-w-0 rounded-2xl border border-border p-4 sm:p-5"
+      >
+        <legend className="px-1 font-semibold">Карточка индивидуального заказа</legend>
+        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+          Третья карточка на{" "}
+          <a href="/" className="underline" target="_blank" rel="noreferrer">
+            главной странице
+          </a>{" "}
+          открывает форму заявки. Текст и обложка изменятся после сохранения.
+        </p>
+        <div className="mt-4 space-y-4">
+          <div>
+            <Label htmlFor="custom-project-title">Заголовок карточки</Label>
+            <Input
+              id="custom-project-title"
+              className="mt-2"
+              value={card.title}
+              required
+              maxLength={120}
+              onChange={(e) => editCard({ title: e.target.value })}
+            />
+          </div>
+          <div>
+            <Label htmlFor="custom-project-description">Описание карточки</Label>
+            <Textarea
+              id="custom-project-description"
+              className="mt-2"
+              rows={3}
+              maxLength={300}
+              value={card.description}
+              onChange={(e) => editCard({ description: e.target.value })}
+            />
+          </div>
+          <div>
+            <p className="text-sm font-medium">Обложка</p>
+            <img
+              src={card.image || DEFAULT_PROJECT_IMAGE}
+              alt={card.title}
+              className="mt-2 h-40 w-full max-w-sm rounded-xl bg-muted object-contain"
+            />
+            {!card.image && (
+              <p className="mt-1 text-sm text-muted-foreground">Используется исходная обложка.</p>
+            )}
+            <p className="mt-1 text-sm text-muted-foreground">
+              JPG, PNG или WebP до 8 МБ. Фото не попадёт в галерею компании.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <label className="inline-flex h-11 cursor-pointer items-center rounded-full border border-input px-4 text-sm font-medium hover:bg-muted focus-within:ring-2">
+                {uploading === "card"
+                  ? "Загружаем…"
+                  : card.image
+                    ? "Заменить фото"
+                    : "Загрузить обложку"}
+                <input
+                  id="custom-project-image"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) void addPhotos([file], "card");
+                  }}
+                />
+              </label>
+              {card.image && (
+                <Button
+                  id="custom-project-reset-image"
+                  type="button"
+                  variant="outline"
+                  className="h-auto min-h-11 whitespace-normal"
+                  onClick={() => editCard({ image: "" })}
+                >
+                  Вернуть исходное фото
+                </Button>
+              )}
+            </div>
+          </div>
+          <Button
+            id="custom-project-reset"
+            type="button"
+            variant="link"
+            className="h-auto whitespace-normal px-0 text-left"
+            disabled={
+              card.title === DEFAULT_CUSTOM_PROJECT.title &&
+              card.description === DEFAULT_CUSTOM_PROJECT.description &&
+              !card.image
+            }
+            onClick={() => editCard(DEFAULT_CUSTOM_PROJECT)}
+          >
+            Вернуть исходные текст и фото
+          </Button>
+        </div>
       </fieldset>
       <div className="mt-6 flex flex-wrap items-center gap-3 rounded-xl bg-card/95 py-2 sm:sticky sm:bottom-4">
         <Button type="submit" disabled={busy || !dirty}>

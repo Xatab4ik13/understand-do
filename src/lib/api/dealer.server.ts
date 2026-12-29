@@ -36,9 +36,13 @@ export async function dealerMode() {
   if (session.data.dealerId) {
     const state = await readState();
     const dealer = state.dealers.find((d) => d.id === session.data.dealerId && d.enabled);
-    return { dealer: Boolean(dealer), name: dealer?.name ?? null };
+    return {
+      dealer: Boolean(dealer),
+      name: dealer?.name ?? null,
+      email: dealer ? dealerIdentity(dealer).email : null,
+    };
   }
-  return { dealer: session.data.dealer === true, name: null };
+  return { dealer: session.data.dealer === true, name: null, email: null };
 }
 
 export async function loginDealer(login: string, password: string) {
